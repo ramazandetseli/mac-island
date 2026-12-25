@@ -82,9 +82,16 @@ impl Kavra {
     }
 }
 
+/// The check script looks inside the interface through this port. Every window has to start with the same words.
+pub fn browser() -> String {
+    let base = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+    std::env::var("KAVRA_CHECK_PORT").ok().and_then(|port| port.parse::<u16>().ok()).map_or_else(|| base.into(), |port| format!("{base} --remote-debugging-port={port}"))
+}
+
 fn make_bar(app: &tauri::App) -> tauri::Result<WebviewWindow> {
     WebviewWindowBuilder::new(app, "bar", WebviewUrl::App("bar.html".into()))
         .title("Kavra")
+        .additional_browser_args(&browser())
         .transparent(true)
         .decorations(false)
         .shadow(false)

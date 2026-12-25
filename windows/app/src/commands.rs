@@ -214,6 +214,7 @@ pub fn open_settings(app: AppHandle) {
     }
     let window = WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App("settings.html".into()))
         .title("Kavra")
+        .additional_browser_args(&crate::browser())
         .inner_size(780.0, 620.0)
         .min_inner_size(640.0, 440.0)
         .center()
