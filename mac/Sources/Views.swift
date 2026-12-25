@@ -52,14 +52,16 @@ struct RootView: View {
         }
         .frame(width: store.size.width, height: store.size.height)
         .clipShape(shape)
-        .overlay(EdgeLight(shape: shape, ratio: open ? glow.ratio : 0.34, tint: open ? glow.tint : nil).opacity(open ? 1 : 0.75))
-        .offset(x: store.shift)
+        .overlay(EdgeLight(shape: shape, ratio: open ? glow.ratio : rest, tint: open ? glow.tint : nil).opacity(open ? 1 : 0.75))
         .animation(.easeOut(duration: 0.25), value: store.lively)
-        .animation(.easeOut(duration: 0.25), value: store.tail)
+        .animation(.easeOut(duration: 0.25), value: store.side)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
         .environment(\.colorScheme, .dark)
     }
+
+    /// The light under the closed notch keeps its length however far the notch reaches.
+    private var rest: Double { 0.46 * store.notch.width / (store.size.width + 2 * store.size.height) }
 
     private var glow: (ratio: Double, tint: Color?) {
         if store.mode == .train { return (store.progress, nil) }
@@ -95,7 +97,7 @@ struct EdgeLight: View {
         let style = tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(horizon)
         ZStack {
             shape.trim(from: 0.5 - half, to: 0.5 + half).stroke(style, lineWidth: 5).blur(radius: 6).opacity(0.7)
-            shape.trim(from: 0.5 - half, to: 0.5 + half).stroke(style, lineWidth: 1.5)
+            shape.trim(from: 0.5 - half, to: 0.5 + half).stroke(style, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
         }
         .animation(.easeOut(duration: 0.7), value: ratio)
         .allowsHitTesting(false)
@@ -106,40 +108,49 @@ struct Wings: View {
     @ObservedObject var store: Store
 
     var body: some View {
+        let closed = store.mode == .closed
+        let badges = closed ? store.badges : []
         HStack(spacing: 0) {
-            Group {
-                if store.resting || (store.mode == .closed && !store.lively) {
-                    EmptyView()
-                } else if store.mode == .home || store.mode == .quiz {
-                    Text(store.mode == .quiz ? store.quizProject : store.project)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.light)
-                        .lineLimit(1)
-                } else if store.watched {
-                    Image(systemName: "iphone").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.amber)
-                } else if store.showsSong?.playing == true, store.quiz == nil, !store.working, !store.asking, !store.converting {
-                    Bars()
-                } else {
-                    Signal(working: store.working || store.asking || store.converting, waiting: store.quiz != nil)
-                }
+            HStack(spacing: 0) {
+                if !closed || store.lively { sign.frame(width: closed ? store.notch.height + 1 : nil) }
+                if let first = badges.first { Badge(tool: first.tool, left: first.left) }
             }
-            .frame(maxWidth: store.mode == .closed ? (store.lively ? store.notch.height + 1 : 0) : .infinity, alignment: .leading)
+            .frame(width: closed ? store.side : nil)
+            .frame(maxWidth: closed ? nil : .infinity, alignment: .leading)
             Spacer(minLength: store.notch.width)
-            Text(corner)
-                .font(.system(size: store.mode == .closed ? 11 : 13, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(store.focusing ? Color.ice : Color.light)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: store.mode == .closed ? (store.counts ? store.notch.height + 1 : 0) : .infinity, alignment: .trailing)
-            if store.mode == .closed {
-                ForEach(store.badges, id: \.tool) { Badge(tool: $0.tool, left: $0.left) }
+            HStack(spacing: 0) {
+                if !closed || store.counts {
+                    Text(corner)
+                        .font(.system(size: closed ? 11 : 13, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(store.focusing ? Color.ice : Color.light)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(width: closed ? store.notch.height + 1 : nil)
+                }
+                ForEach(badges.dropFirst(), id: \.tool) { Badge(tool: $0.tool, left: $0.left) }
             }
+            .frame(width: closed ? store.side : nil)
+            .frame(maxWidth: closed ? nil : .infinity, alignment: .trailing)
         }
-        .padding(.leading, store.mode == .closed ? (store.lively ? 7 : 0) : 20)
-        .padding(.trailing, store.mode == .closed ? (store.resting ? 0 : 7) : 20)
+        .padding(.horizontal, closed ? 0 : 20)
         .opacity(store.resting ? 0 : 1)
         .frame(height: store.notch.height)
+    }
+
+    @ViewBuilder private var sign: some View {
+        if store.mode == .home || store.mode == .quiz {
+            Text(store.mode == .quiz ? store.quizProject : store.project)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.light)
+                .lineLimit(1)
+        } else if store.watched {
+            Image(systemName: "iphone").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.amber)
+        } else if store.showsSong?.playing == true, store.quiz == nil, !store.working, !store.asking, !store.converting {
+            Bars()
+        } else {
+            Signal(working: store.working || store.asking || store.converting, waiting: store.quiz != nil)
+        }
     }
 
     private var corner: String {

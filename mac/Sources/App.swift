@@ -126,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         store.resize = { [weak self] size in self?.place(size) }
         store.mouseInside = { [weak self] in self.map { $0.mouse(in: $0.store.room, margin: 10) } ?? false }
-        store.mouseOnNotch = { [weak self] in self.map { $0.mouse(in: $0.store.size, margin: 0, shift: $0.store.shift) } ?? false }
+        store.mouseOnNotch = { [weak self] in self.map { $0.mouse(in: $0.store.size, margin: 0) } ?? false }
 
         NotificationCenter.default.addObserver(self, selector: #selector(measure), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         measure()
@@ -145,10 +145,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
     }
 
+    /// The middle of the real notch, which can be half a point beside the middle of the screen.
+    private var middle: CGFloat = 0
+
     @objc private func measure() {
         guard let screen else { return }
+        middle = screen.frame.midX
         if screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
             store.notch = CGSize(width: screen.frame.width - left.width - right.width, height: screen.safeAreaInsets.top)
+            middle = screen.frame.minX + left.width + store.notch.width / 2
         } else {
             store.notch = CGSize(width: 120, height: max(24, screen.frame.maxY - screen.visibleFrame.maxY))
         }
@@ -159,15 +164,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let screen else { return }
         let size = store.mode == .closed ? store.room : size
         let glow: CGFloat = store.mode == .closed ? 6 : 24
-        let width = size.width + glow * 2
+        let left = (middle - size.width / 2 - glow).rounded(.down)
+        let width = (middle - left) * 2
         let height = size.height + glow
-        let frame = NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height)
+        let frame = NSRect(x: left, y: screen.frame.maxY - height, width: width, height: height)
         panel?.setFrame(frame, display: true)
     }
 
-    private func mouse(in size: CGSize, margin: CGFloat, shift: CGFloat = 0) -> Bool {
+    private func mouse(in size: CGSize, margin: CGFloat) -> Bool {
         guard let screen else { return false }
-        let area = NSRect(x: screen.frame.midX + shift - size.width / 2, y: screen.frame.maxY - size.height, width: size.width, height: size.height + 1)
+        let area = NSRect(x: middle - size.width / 2, y: screen.frame.maxY - size.height, width: size.width, height: size.height + 1)
         return area.insetBy(dx: -margin, dy: -margin).contains(NSEvent.mouseLocation)
     }
 

@@ -240,17 +240,21 @@ final class Store: ObservableObject {
     var wing: CGFloat { notch.height + 26 }
     var lively: Bool { watched || working || asking || converting || quiz != nil || focusing || showsSong?.playing == true }
     var resting: Bool { mode == .closed && !lively && badges.isEmpty }
-    var tail: CGFloat { badges.isEmpty ? 0 : CGFloat(badges.count) * Badge.width + 11 }
-    var counts: Bool { focusing || (badges.isEmpty && lively) }
-    private var sides: (left: CGFloat, right: CGFloat) {
-        (lively ? notch.height + 8 : 0, (counts ? notch.height + 8 : 0) + tail)
+    var counts: Bool { focusing || badges.count == 1 || (badges.isEmpty && lively) }
+    /// The first limit stands left of the notch and the others right of it.
+    private func reach(lively: Bool, counts: Bool) -> CGFloat {
+        let sign = notch.height + 1
+        let left = (lively ? sign : 0) + (badges.isEmpty ? 0 : Badge.width)
+        let right = (counts ? sign : 0) + CGFloat(max(0, badges.count - 1)) * Badge.width
+        return max(left, right) + 7
     }
-    var shift: CGFloat { mode == .closed ? (sides.right - sides.left) / 2 : 0 }
-    var room: CGSize { mode == .closed ? CGSize(width: notch.width + (notch.height + 8 + tail) * 2, height: notch.height + 3) : size }
+    /// Both sides are always equally wide, so the notch and the light under it stay in the middle.
+    var side: CGFloat { resting ? 0 : reach(lively: lively, counts: counts) }
+    var room: CGSize { mode == .closed ? CGSize(width: notch.width + reach(lively: true, counts: true) * 2, height: notch.height + 3) : size }
 
     var size: CGSize {
         switch mode {
-        case .closed: return CGSize(width: notch.width + sides.left + sides.right, height: notch.height + 3)
+        case .closed: return CGSize(width: notch.width + side * 2, height: notch.height + 3)
         case .peek: return CGSize(width: notch.width + wing * 2 + 40, height: notch.height + 40)
         case .home:
 let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloat(snapshot.found.count) * 23 + 110, 120)

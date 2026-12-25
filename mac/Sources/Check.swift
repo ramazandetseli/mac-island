@@ -82,7 +82,7 @@ import SwiftUI
         var lines = [
             "macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
             "screen \(screen?.frame.size ?? .zero), safe area \(screen?.safeAreaInsets.top ?? 0), visible \(screen?.visibleFrame ?? .zero)",
-            "notch \(store.notch)",
+            "notch \(store.notch), screen sides \(screen?.auxiliaryTopLeftArea ?? .zero) \(screen?.auxiliaryTopRightArea ?? .zero)",
         ]
         let poses: [(String, () -> Void)] = [
             ("1-idle", { store.plan = nil }),
@@ -90,7 +90,12 @@ import SwiftUI
                 store.plan = Left(name: "Claude", five: Left.Window(left: 92), week: Left.Window(left: 90))
                 store.quotas = [Left(name: "Gemini", five: Left.Window(left: 100), week: Left.Window(left: 100)), Left(name: "Claude, GPT", five: Left.Window(left: 100))]
             }),
+            ("1c-idle-one", {
+                store.quotas = []
+                store.snapshot = sample
+            }),
             ("2-working", {
+                store.quotas = [Left(name: "Gemini", five: Left.Window(left: 100), week: Left.Window(left: 100))]
                 store.snapshot = sample
                 store.working = true
             }),
