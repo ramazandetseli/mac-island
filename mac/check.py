@@ -58,8 +58,8 @@ with log.open("a") as file: file.write(row("user", {"type": "tool_result", "tool
 say(ended(hook) == "" and not asked(), "an answer in the terminal closes it here")
 hook = ask("sleep 6 && echo 'it works'"); until(asked); time.sleep(1); other = subprocess.Popen(["/bin/sleep", "6"]); time.sleep(3); say(hook.poll() is None, "another program of Claude Code does not close it")
 command = subprocess.Popen(["/bin/zsh", "-c", "true && eval 'sleep 6 && echo '\"'\"'it works'\"'\"''"]); say(ended(hook, 5) == "", "a command allowed in the terminal closes it too"); command.kill()
-hook = ask(); until(asked); hook.kill(); say(until(lambda: not asked(), 4), "a question whose Claude Code is gone disappears")
-hook = ask(); until(asked); app.terminate(); say(ended(hook, 6) == "", "when Kavra ends, the question stays in the terminal"); app.kill(); app.wait()
+hook = ask(); until(asked); hook.kill(); hook.wait(); say(until(lambda: not asked(), 4), "a question whose Claude Code is gone disappears")
+hook = ask(); until(asked); app.terminate(); app.wait(); say(ended(hook, 6) == "", "when Kavra ends, the question stays in the terminal")
 
 app = subprocess.Popen([program, "-toured", "NO", "-AppleLanguages", "(en)"]); time.sleep(5); photo("tour.png"); app.kill()
 print(f"{bad} FAILED" if bad else "ALL OK"); sys.exit(bool(bad))
