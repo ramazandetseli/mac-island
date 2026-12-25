@@ -151,15 +151,12 @@ impl Bar {
 
     fn draw_welcome(&mut self, area: Area) {
         let left = area.x + 26.0;
-        self.paint.text(l("This is Kavra Bar", "Kavra Bar'a hoş geldin"), Area::new(left, area.y + 22.0, 500.0, 30.0), font(21.0, 600), LIGHT);
+        self.paint.text(l("Welcome to Kavra", "Kavra'ya hoş geldin"), Area::new(left, area.y + 22.0, 500.0, 30.0), font(21.0, 600), LIGHT);
         let texts = [
+            l("Your taskbar can stay as it is. Then Kavra is this small island beside the clock.", "Windows çubuğun olduğu gibi kalabilir. O zaman Kavra, saatin yanındaki bu küçük ada olur."),
             l(
-                "Your pinned apps are already here. Right-click one to pin or remove it, drag to change the order, and drop a program on the bar to add it.",
-                "Sabitlediğin uygulamalar geldi bile. Sabitlemek ya da çıkarmak için sağ tıkla, sırasını değiştirmek için sürükle, yeni bir program eklemek için barın üstüne bırak.",
-            ),
-            l(
-                "This is your only bar now. The Windows taskbar comes back when you close Kavra, and right-clicking the clock brings it up for 15 seconds, for example for the icons beside the clock.",
-                "Artık altta tek bar bu. Windows'un çubuğu Kavra'yı kapatınca geri gelir. Saatin yanındaki simgeler lazım olursa saate sağ tıkla, 15 saniyeliğine çağır.",
+                "Or Kavra becomes your only bar, with your apps, a clock and icons that grow under the mouse. The Windows taskbar comes back when you close Kavra. To change your mind, right-click the island.",
+                "Ya da tek barın Kavra olur: uygulamaların, saatin ve üstüne gelince büyüyen ikonlar. Kavra'yı kapatınca Windows çubuğu geri gelir. Fikrini değiştirirsen adaya sağ tıkla.",
             ),
         ];
         let mut y = area.y + 62.0;
@@ -169,18 +166,18 @@ impl Bar {
             y += tall + 10.0;
         }
         let mut x = left;
-        for (name, text, only) in [("good", l("Good", "Tamam"), true), ("both", l("Keep the Windows taskbar too", "Windows çubuğu da kalsın"), false)] {
+        for (name, text, only) in [("keep", l("Keep my taskbar", "Windows çubuğum kalsın"), false), ("only", l("Use the Kavra bar", "Kavra barını kullan"), true)] {
             let wide = self.paint.measure(text, font(12.0, 600), 400.0).0 + 28.0;
             let place = Area::new(x, area.y + area.h - 52.0, wide, 30.0);
-            let on = self.hot(name, place, Some(Act::Welcome(only)), String::new());
-            let back = match (only, on) {
+            let on = self.hot(name, place, Some(Act::Mode(only)), String::new());
+            let back = match (!only, on) {
                 (true, true) => Colour(0xffffff, 1.0),
                 (true, false) => LIGHT,
                 (false, true) => LIGHT.solid(0.2),
                 (false, false) => LIGHT.solid(0.13),
             };
             self.paint.fill(place, 15.0, back);
-            self.paint.text(text, place, font(12.0, 600).side(Side::Middle), if only { Colour(0x0b0d13, 1.0) } else { LIGHT });
+            self.paint.text(text, place, font(12.0, 600).side(Side::Middle), if only { LIGHT } else { Colour(0x0b0d13, 1.0) });
             x += wide + 8.0;
         }
     }

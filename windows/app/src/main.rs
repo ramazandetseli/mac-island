@@ -58,8 +58,11 @@ pub struct Facts {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Stage {
     pub screen: RECT,
-    /// Where the bar's floor is: the bottom of the screen, or the top of the Windows taskbar if that stays.
     pub floor: i32,
+    /// Kavra is only an island on the Windows taskbar: where its right end is, and how high the taskbar is.
+    pub small: Option<(i32, i32)>,
+    /// The Windows taskbar is away, and the island on it too.
+    pub away: bool,
     pub scale: f32,
 }
 

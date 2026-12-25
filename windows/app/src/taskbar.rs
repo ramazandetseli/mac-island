@@ -95,16 +95,38 @@ pub fn guard(process: u32) {
     }
 }
 
-/// How much of the screen's bottom the Windows taskbar covers.
-pub fn height(screen: RECT) -> i32 {
-    let Some(bar) = first().filter(|bar| unsafe { IsWindowVisible(*bar).as_bool() } && !hidden()) else { return 0 };
-    let auto = unsafe { SHAppBarMessage(ABM_GETSTATE, &mut about(HWND::default())) } as u32 & ABS_AUTOHIDE != 0;
-    let mut place = RECT::default();
-    let read = unsafe { GetWindowRect(bar, &mut place).is_ok() };
-    if auto || !read || place.right - place.left < place.bottom - place.top || place.top < (screen.top + screen.bottom) / 2 {
-        return 0;
+/// The free place on the Windows taskbar, just left of the icons beside the clock.
+pub struct Tray {
+    pub left: i32,
+    pub height: i32,
+    /// The taskbar hides by itself and is away now.
+    pub away: bool,
+}
+
+pub fn tray(screen: RECT) -> Option<Tray> {
+    let bar = first().filter(|bar| unsafe { IsWindowVisible(*bar).as_bool() })?;
+    let place = |window: HWND| {
+        let mut place = RECT::default();
+        unsafe { GetWindowRect(window, &mut place).ok().map(|_| place) }
+    };
+    let whole = place(bar)?;
+    if whole.right - whole.left < whole.bottom - whole.top || whole.top < (screen.top + screen.bottom) / 2 {
+        return None;
     }
-    (screen.bottom - place.top).clamp(0, (screen.bottom - screen.top) / 4)
+    let icons = unsafe { FindWindowExW(Some(bar), None, w!("TrayNotifyWnd"), PCWSTR::null()).ok() }.and_then(place).filter(|icons| icons.left > whole.left + (whole.right - whole.left) / 3 && icons.right > icons.left);
+    let mut left = icons.map_or(whole.right - 230 * (whole.bottom - whole.top) / 48, |icons| icons.left);
+    // Windows 10 shows the weather right beside the icons.
+    if let Ok(row) = unsafe { FindWindowExW(Some(bar), None, w!("ReBarWindow32"), PCWSTR::null()) } {
+        for name in [w!("DynamicContent1"), w!("DynamicContent2")] {
+            for parent in [bar, row] {
+                let weather = unsafe { FindWindowExW(Some(parent), None, name, PCWSTR::null()).ok() }.filter(|one| unsafe { IsWindowVisible(*one).as_bool() });
+                if let Some(weather) = weather.and_then(place).filter(|weather| weather.right > weather.left && weather.left > whole.left + (whole.right - whole.left) / 2) {
+                    left = left.min(weather.left);
+                }
+            }
+        }
+    }
+    Some(Tray { left, height: whole.bottom - whole.top, away: whole.top > screen.bottom - 10 })
 }
 
 /// Asks Windows to keep other windows out of this part of the screen.

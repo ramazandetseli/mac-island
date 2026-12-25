@@ -71,9 +71,17 @@ fn screen() -> (RECT, f32) {
     }
 }
 
-pub fn stage(taskbar_hides: bool) -> Stage {
+pub fn stage(only: bool) -> Stage {
     let (screen, scale) = screen();
-    Stage { screen, scale, floor: screen.bottom - if taskbar_hides { 0 } else { taskbar::height(screen) } }
+    let stage = Stage { screen, scale, floor: screen.bottom, small: None, away: false };
+    if only {
+        return stage;
+    }
+    match taskbar::tray(screen) {
+        Some(tray) => Stage { small: Some((tray.left - (4.0 * scale) as i32, tray.height)), away: tray.away, ..stage },
+        // The taskbar is on another side of the screen, so the island stands in the corner.
+        None => Stage { small: Some((screen.right - (12.0 * scale) as i32, (44.0 * scale) as i32)), ..stage },
+    }
 }
 
 /// A game, a film or a presentation that fills the main screen.
@@ -117,7 +125,7 @@ fn windows() {
         let stage = stage(settings.taskbar);
         fresh |= std::mem::replace(&mut *lock(&KAVRA.stage), stage) != stage;
         let deep = |more: f64| RECT { left: stage.screen.left, right: stage.screen.right, top: stage.floor - ((settings.icon + more) * f64::from(stage.scale)) as i32, bottom: stage.floor };
-        let room = (settings.hide == "never").then(|| deep(30.0));
+        let room = (settings.taskbar && settings.hide == "never").then(|| deep(30.0));
         if KAVRA.moved.swap(false, Relaxed) {
             kept = None;
         }
@@ -133,8 +141,13 @@ fn windows() {
 
         let front = shell::front();
         let ours = shell::ours(front);
+        let mut raise = stage.small.is_some();
         if !front.is_invalid() && !ours && KAVRA.front.swap(front.0 as isize, Relaxed) != front.0 as isize {
             stir();
+            raise = true;
+        }
+        // The Windows taskbar comes to the top with every click on it, so the island follows.
+        if raise {
             unsafe {
                 let _ = SetWindowPos(handle, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_ASYNCWINDOWPOS);
             }

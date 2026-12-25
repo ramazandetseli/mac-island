@@ -26,6 +26,7 @@ pub struct Settings {
     pub start: bool,
     pub island: bool,
     pub limits: bool,
+    /// Kavra takes the place of the Windows taskbar. Otherwise it is only an island on it.
     pub taskbar: bool,
     pub autostart: bool,
     pub welcome: bool,
@@ -50,7 +51,7 @@ impl Default for Settings {
             start: true,
             island: true,
             limits: true,
-            taskbar: true,
+            taskbar: false,
             autostart: false,
             welcome: true,
             edition: 0,
@@ -72,10 +73,11 @@ impl Settings {
     pub fn load() -> Settings {
         let text = std::fs::read(folder().join("settings.json")).unwrap_or_default();
         let mut settings = serde_json::from_slice::<Settings>(&text).unwrap_or_default().tidy();
-        if settings.edition < 1 {
-            // Two bars at the bottom of one screen made no sense, so Kavra is now the only one.
-            settings.taskbar = true;
-            settings.edition = 1;
+        if settings.edition < 2 {
+            // There are two ways to use Kavra now, so it asks once which one it should be.
+            settings.taskbar = false;
+            settings.welcome = true;
+            settings.edition = 2;
         }
         settings
     }

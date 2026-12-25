@@ -25,10 +25,18 @@ function pick(title, name, options, note) {
   return row(title, box, note)
 }
 
+// What only the Kavra bar has.
+const bar = () => [
+    pick(L("Hide the bar", "Barı gizle"), "hide", { never: L("Never", "Hiç"), covered: L("Under windows", "Pencere altında"), always: L("Always", "Her zaman") }, L("A hidden bar comes back when the mouse touches the bottom of the screen. If it never hides, windows leave room for it.", "Gizli bar, fareyi ekranın en altına değdirince gelir. Hiç gizlenmezse pencereler ona yer bırakır.")),
+    flip(L("Start button", "Başlat düğmesi"), "start"), flip(L("Clock", "Saat"), "clock"), flip(L("Names above the icons", "İkonların üstünde ad"), "names"),
+]
+
 const pages = {
   look() {
     const looks = { night: [L("Night", "Gece"), "#11141c"], day: [L("Day", "Gündüz"), "#f4f6fa"], dusk: [L("Dusk", "Alacakaranlık"), "linear-gradient(180deg,#1d2444,#4a3a55 70%,#a9694a)"], auto: [L("Follow Windows", "Windows gibi"), "linear-gradient(90deg,#11141c 50%,#f4f6fa 50%)"], custom: [L("Your colour", "Kendi rengin"), settings.tint] }
     const picker = make("input", { type: "color", value: settings.tint, "aria-label": L("Your colour", "Kendi rengin") }); picker.oninput = () => save({ tint: picker.value, look: "custom" }); picker.onchange = render
+    if (!settings.taskbar) return [make("h1", {}, tabs.look), make("p", {}, L("These belong to the Kavra bar. Your Windows taskbar looks as Windows draws it.", "Bunlar Kavra barı için. Windows çubuğunu Windows nasıl çiziyorsa öyle durur.")),
+      row(L("Kavra bar", "Kavra barı"), make("button", { class: "soft", onclick: () => { save({ taskbar: true, welcome: false }); render() } }, L("Use it", "Kullan")))]
     return [make("h1", {}, tabs.look), make("p", {}, L("Every change shows on the bar at once.", "Her değişiklik anında barda görünür.")),
       make("div", { class: "row" }, make("strong", {}, L("Colour", "Renk")), settings.look === "custom" ? picker : null,
         make("div", { class: "looks" }, ...Object.entries(looks).map(([key, [name, back]]) => { const node = make("button", { "aria-pressed": settings.look === key, onclick: () => { save({ look: key }); render() } }, make("i"), name); node.style.setProperty("--back", back); return node }))),
@@ -38,10 +46,10 @@ const pages = {
       slide(L("Corners", "Köşe yuvarlaklığı"), "round", 0, 36, 1, value => value + " px"),
       slide(L("Solidity", "Doluluk"), "solid", .15, 1, .01, value => percent(Math.round(value * 100)), L("Lower lets more of the wallpaper through.", "Düşürdükçe arkadaki duvar kağıdı daha çok görünür."))]
   },
-  act: () => [make("h1", {}, tabs.act), make("p", {}, L("When the bar shows and what is on it.", "Bar ne zaman görünsün, üstünde ne olsun.")),
-    pick(L("Hide the bar", "Barı gizle"), "hide", { never: L("Never", "Hiç"), covered: L("Under windows", "Pencere altında"), always: L("Always", "Her zaman") }, L("A hidden bar comes back when the mouse touches the bottom of the screen. If it never hides, windows leave room for it.", "Gizli bar, fareyi ekranın en altına değdirince gelir. Hiç gizlenmezse pencereler ona yer bırakır.")),
-    flip(L("Hide the Windows taskbar", "Windows çubuğunu gizle"), "taskbar", L("It comes back when you close Kavra.", "Kavra'yı kapatınca geri gelir.")),
-    flip(L("Start button", "Başlat düğmesi"), "start"), flip(L("Clock", "Saat"), "clock"), flip(L("Names above the icons", "İkonların üstünde ad"), "names"),
+  act: () => [make("h1", {}, tabs.act), make("p", {}, L("How Kavra stands at the bottom of your screen.", "Kavra ekranın altında nasıl dursun.")),
+    row(L("Mode", "Mod"), make("div", { class: "pick" }, ...[[false, L("Windows taskbar", "Windows çubuğu")], [true, L("Kavra bar", "Kavra barı")]].map(([value, text]) => make("button", { "aria-pressed": settings.taskbar === value, onclick: () => { save({ taskbar: value, welcome: false }); render() } }, text))),
+      settings.taskbar ? L("Kavra is your only bar. The Windows taskbar comes back when you close Kavra.", "Tek barın Kavra. Kapatınca Windows çubuğu geri gelir.") : L("Your taskbar stays as it is, and Kavra is a small island beside the clock.", "Çubuğun olduğu gibi kalır, Kavra saatin yanında küçük bir ada olur.")),
+    ...(settings.taskbar ? bar() : []),
     flip(L("Open when Windows starts", "Windows açılınca başlat"), "autostart")],
   apps() {
     const list = make("div"), search = make("input", { type: "search", placeholder: L("Search your apps", "Uygulamalarında ara") })

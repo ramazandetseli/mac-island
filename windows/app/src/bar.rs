@@ -20,8 +20,6 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCaptu
 use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-/// The space under the bar.
-const EDGE: f32 = 8.0;
 /// So thin that nobody sees it, but it keeps the mouse.
 const GLASS: Colour = Colour(0, 0.0042);
 
@@ -114,7 +112,8 @@ pub enum Act {
     Peek,
     Share,
     Settings,
-    Welcome(bool),
+    /// The Kavra bar alone, or an island on the Windows taskbar.
+    Mode(bool),
     Quit,
 }
 
@@ -321,8 +320,13 @@ impl Bar {
         (self.stage.floor - self.stage.screen.top) as f32 / self.stage.scale
     }
 
+    /// The space under the bar.
+    fn edge(&self) -> f32 {
+        if self.stage.small.is_some() { 0.0 } else { 8.0 }
+    }
+
     fn tall(&self) -> f32 {
-        self.icon + 18.0
+        self.stage.small.map_or(self.icon + 18.0, |(_, tall)| tall as f32 / self.stage.scale)
     }
 
     fn wake(&mut self) {
@@ -376,15 +380,29 @@ impl Bar {
         self.widths = (width.ceil().max(54.0), clock.ceil());
         self.icon = self.settings.icon as f32;
         loop {
-            let shape = Shape { icon: self.icon, gap: self.settings.gap as f32, start: self.settings.start, island: self.settings.island.then_some(self.widths.0), clock: self.settings.clock.then_some(self.widths.1) };
-            self.row = Row::new(self.apps.len(), &shape);
+            let whole = self.stage.small.is_none();
+            let shape = Shape {
+                icon: self.icon,
+                gap: self.settings.gap as f32,
+                start: whole && self.settings.start,
+                island: (!whole || self.settings.island).then_some(self.widths.0),
+                clock: (whole && self.settings.clock).then_some(self.widths.1),
+            };
+            self.row = Row::new(if whole { self.apps.len() } else { 0 }, &shape);
+            if !whole {
+                self.row.items.retain(|item| item.kind == Kind::Island);
+            }
             // With very many open apps the icons get smaller instead of leaving the screen.
             if self.row.width <= self.wide() - 16.0 || self.icon <= 16.0 {
                 break;
             }
             self.icon -= 1.0;
         }
-        self.left = ((self.wide() - self.row.width) / 2.0).round();
+        self.left = match self.stage.small {
+            // The right end of the island touches the icons beside the clock.
+            Some((right, _)) => (right - self.stage.screen.left) as f32 / self.stage.scale - self.row.items.last().map_or(0.0, |item| item.to),
+            None => ((self.wide() - self.row.width) / 2.0).round(),
+        };
         self.dirty = true;
     }
 
@@ -411,9 +429,13 @@ impl Bar {
 
     /// The part of the screen above and on the bar that belongs to it while icons may grow.
     fn zone(&self) -> Area {
+        if self.stage.small.is_some() {
+            let (x, wide) = self.place(Kind::Island).unwrap_or_default();
+            return Area::new(x, self.floor() - self.tall(), wide, self.tall());
+        }
         let (from, to) = self.ends();
         let tall = if self.grow.goal > 0.0 || self.grow.value > 0.0 { self.tall().max(self.icon * self.settings.grow as f32 + 11.0) } else { self.tall() };
-        let top = self.floor() - EDGE - tall - 4.0;
+        let top = self.floor() - self.edge() - tall - 4.0;
         Area::new(from - 6.0, top, to - from + 12.0, self.floor() - top)
     }
 
@@ -442,7 +464,7 @@ impl Bar {
                 continue;
             }
             let high = if item.grows() { wide + 11.0 } else { self.tall() };
-            if y < self.floor() - EDGE - high - 4.0 {
+            if y < self.floor() - self.edge() - high - 4.0 {
                 return Under::Bar;
             }
             return match item.kind {
@@ -480,7 +502,7 @@ impl Bar {
                 }
             }
             Event::Tick(CLOCK) => self.tick_clock(),
-            Event::Tick(LOW) => self.edge(),
+            Event::Tick(LOW) => self.look_low(),
             Event::Tick(OUTSIDE) => self.outside(),
             Event::Tick(GONE) => {
                 self.stop(GONE);
@@ -540,18 +562,24 @@ impl Bar {
         if self.hop.as_ref().is_some_and(|(key, _)| self.apps.iter().any(|app| app.key == *key && !app.windows.is_empty())) {
             self.hop = None;
         }
+        if self.stage.small.is_some() {
+            self.near = false;
+        }
         self.arrange();
         if KAVRA.full.load(Relaxed) && !self.near {
             self.menu = None;
             self.open_panel(false);
         }
-        if self.wanted() { self.timer(LOW, 100) } else { self.stop(LOW) }
+        if self.wanted() && self.stage.small.is_none() { self.timer(LOW, 100) } else { self.stop(LOW) }
         self.decide();
     }
 
     // ---- hiding
 
     fn wanted(&self) -> bool {
+        if self.stage.small.is_some() {
+            return KAVRA.full.load(Relaxed) || self.stage.away;
+        }
         KAVRA.full.load(Relaxed) || self.settings.hide == "always" || self.settings.hide == "covered" && KAVRA.covered.load(Relaxed)
     }
 
@@ -571,7 +599,7 @@ impl Bar {
     }
 
     /// Runs only while the bar may hide: is the mouse at the very bottom, or has it left the bar?
-    fn edge(&mut self) {
+    fn look_low(&mut self) {
         let full = KAVRA.full.load(Relaxed);
         let (point, _, y) = self.cursor();
         let screen = self.stage.screen;
@@ -773,15 +801,18 @@ impl Bar {
             Under::Bar => self.row.items.last().map_or(Kind::Line, |item| item.kind),
             _ => return,
         };
+        let mode = Some(if self.settings.taskbar { (l("Go back to the Windows taskbar", "Windows çubuğuna dön").into(), Act::Mode(false)) } else { (l("Use the Kavra bar", "Kavra barına geç").into(), Act::Mode(true)) });
+        if self.stage.small.is_some() {
+            let rest = [mode, None, Some((l("Settings", "Ayarlar").into(), Act::Settings)), Some((l("Quit Kavra", "Kavra'yı kapat").into(), Act::Quit))];
+            return self.show_menu(kind, rest.into());
+        }
         let mut all = vec![
             Some((l("Quick settings", "Hızlı ayarlar").into(), Act::Press("quick"))),
             Some((l("Notifications", "Bildirimler").into(), Act::Press("news"))),
             Some((l("Show the desktop", "Masaüstünü göster").into(), Act::Press("desktop"))),
         ];
-        if self.settings.taskbar {
-            all.push(Some((l("Windows taskbar for 15 seconds", "Windows çubuğunu 15 saniye göster").into(), Act::Peek)));
-        }
-        all.extend([None, Some((l("Bar settings", "Bar ayarları").into(), Act::Settings)), Some((l("Quit Kavra", "Kavra'yı kapat").into(), Act::Quit))]);
+        all.push(Some((l("Windows taskbar for 15 seconds", "Windows çubuğunu 15 saniye göster").into(), Act::Peek)));
+        all.extend([None, mode, Some((l("Bar settings", "Bar ayarları").into(), Act::Settings)), Some((l("Quit Kavra", "Kavra'yı kapat").into(), Act::Quit))]);
         self.show_menu(kind, all);
     }
 
@@ -795,7 +826,7 @@ impl Bar {
         let tall = 10.0 + rows.iter().map(|row| if row.is_some() { 31.0 } else { 11.0 }).sum::<f32>();
         let item = self.row.items.iter().find(|item| item.kind == kind);
         let middle = item.map_or(self.wide() / 2.0, |item| self.left + (item.from + item.to) / 2.0);
-        let area = Area::new((middle - wide / 2.0).clamp(8.0, (self.wide() - wide - 8.0).max(8.0)).round(), (self.floor() - EDGE - self.tall() - 10.0 - tall).round(), wide, tall);
+        let area = Area::new((middle - wide / 2.0).clamp(8.0, (self.wide() - wide - 8.0).max(8.0)).round(), (self.floor() - self.edge() - self.tall() - 10.0 - tall).round(), wide, tall);
         let mut y = area.y + 5.0;
         let mut spots = Vec::new();
         for row in &rows {
@@ -896,12 +927,15 @@ impl Bar {
                     note(&format!("settings: {trouble}"));
                 }
             }
-            Act::Welcome(only) => {
+            Act::Mode(only) => {
+                // Closes first, so that the panel does not travel across the screen.
+                self.open_panel(false);
+                self.rise.jump();
+                crate::change(|settings| (settings.welcome, settings.taskbar) = (false, only));
                 if !only {
                     taskbar::restore();
                 }
-                crate::change(|settings| (settings.welcome, settings.taskbar) = (false, only));
-                self.open_panel(false);
+                KAVRA.moved.store(true, Relaxed);
             }
             Act::Share => {
                 let (facts, marks) = (self.facts.clone(), self.marks.clone());
@@ -930,7 +964,7 @@ impl Bar {
         match name {
             "day" => Look { back: flat(0xf4f6fa), rim: Colour(0x141e32, 0.1), shine: Colour(0xffffff, 0.9), ink: Colour(0x161a22, 1.0), faint: Colour(0x5a6373, 1.0) },
             "dusk" => {
-                let (top, bottom) = (self.floor() - EDGE - self.tall(), self.floor() - EDGE);
+                let (top, bottom) = (self.floor() - self.edge() - self.tall(), self.floor() - self.edge());
                 Look { back: Ink::Blend((0.0, top), (0.0, bottom), vec![(0.0, Colour(0x1d2444, solid)), (0.74, Colour(0x4a3a55, solid)), (1.0, Colour(0x96604a, solid))]), faint: Colour(0xc9c3d2, 1.0), ..night }
             }
             "custom" => {
@@ -953,8 +987,8 @@ impl Bar {
         let mix = |a: f32, b: f32| a + (b - a) * t;
         let wide = crate::panel::WIDE.min(self.wide() - 24.0);
         let goal = (x + w / 2.0 - wide / 2.0).clamp(12.0, (self.wide() - 12.0 - wide).max(12.0));
-        let (top, round) = (self.floor() - EDGE - self.tall() + 5.0, self.round());
-        let foot = self.floor() - EDGE - self.tall() - 9.0;
+        let (top, round) = (self.floor() - self.edge() - self.tall() + 5.0, self.round());
+        let foot = self.floor() - self.edge() - self.tall() - 9.0;
         let (base, roof) = (mix(top + round, foot), mix(top, foot - self.panel_tall));
         (Area::new(goal, roof, wide, self.panel_tall), Area::new(mix(x, goal), roof, mix(w, wide), base - roof))
     }
@@ -1002,7 +1036,7 @@ impl Bar {
         }
         let floor = self.floor();
         let (from, to) = self.ends();
-        let bar = Area::new(from, floor - EDGE - self.tall(), to - from, self.tall());
+        let bar = Area::new(from, floor - self.edge() - self.tall(), to - from, self.tall());
         let mut scene = bar.grown(26.0).with(self.zone());
         let raised = self.rise.value > 0.0 || self.rise.goal > 0.0;
         if raised {
@@ -1021,7 +1055,7 @@ impl Bar {
         if let (Some(_), Some((x, y))) = (self.held.as_ref().filter(|held| held.moving), self.mouse) {
             scene = scene.with(Area::new(x, y, 0.0, 0.0).grown(self.icon));
         }
-        let drop = self.down.value.max(0.0) * (self.tall() + EDGE + 4.0);
+        let drop = self.down.value.max(0.0) * (self.tall() + self.edge() + 4.0);
         scene.y += drop;
         // Whole pixels, so that nothing gets blurred, and nothing outside the screen.
         let scale = self.stage.scale;
@@ -1032,11 +1066,13 @@ impl Bar {
 
         self.paint.begin(scene, scale)?;
         self.paint.fade = 1.0;
-        self.draw_bar(bar);
-        if self.settings.island {
+        if self.stage.small.is_none() {
+            self.draw_bar(bar);
+        }
+        if self.settings.island || self.stage.small.is_some() {
             self.draw_island(raised);
         }
-        if self.settings.clock {
+        if self.settings.clock && self.stage.small.is_none() {
             self.draw_clock();
         }
         self.draw_held();
@@ -1069,7 +1105,7 @@ impl Bar {
         self.paint.fill(bar, round, look.back.clone());
         self.paint.frame(bar, round, 1.0, look.rim);
         self.paint.line((bar.x + round, bar.y + 0.5), (bar.x + bar.w - round, bar.y + 0.5), 1.0, look.shine);
-        let ground = self.floor() - EDGE;
+        let ground = self.floor() - self.edge();
         for item in self.row.items.clone() {
             let Some((x, wide)) = self.place(item.kind) else { continue };
             match item.kind {
@@ -1128,14 +1164,14 @@ impl Bar {
         let (Some(held), Some((x, y))) = (self.held.as_ref().filter(|held| held.moving), self.mouse) else { return };
         let solid = if held.out { 0.45 } else { 1.0 };
         let Some(app) = self.apps.iter().find(|app| app.key == held.key).cloned() else { return };
-        let y = y.min(self.floor() - EDGE - 11.0 - self.icon / 2.0);
+        let y = y.min(self.floor() - self.edge() - 11.0 - self.icon / 2.0);
         self.draw_icon(&app, Area::new(x, y, 0.0, 0.0).grown(self.icon / 2.0), solid);
     }
 
     fn draw_clock(&mut self) {
         let Some((x, wide)) = self.place(Kind::Clock) else { return };
         let look = self.look();
-        let top = self.floor() - EDGE - self.tall() / 2.0 - 16.0;
+        let top = self.floor() - self.edge() - self.tall() / 2.0 - 16.0;
         let (time, date) = self.time.clone();
         self.paint.text(&time, Area::new(x - 10.0, top, wide + 7.0, 17.0), font(13.0, 600).side(Side::Right), look.ink);
         self.paint.text(&date, Area::new(x - 10.0, top + 17.0, wide + 7.0, 14.0), font(11.0, 400).side(Side::Right), look.faint);
@@ -1147,7 +1183,7 @@ impl Bar {
         let (whole, seen) = self.panel_area();
         let (t, round) = (self.rise.value, self.round());
         let mix = |a: f32, b: f32| a + (b - a) * t;
-        let bottom = self.floor() - EDGE - 5.0;
+        let bottom = self.floor() - self.edge() - 5.0;
         let (left, right, roof, base) = (seen.x, seen.x + seen.w, seen.y, seen.y + seen.h);
         let r = mix(round, 24.0);
         let f = (x - left).min(right - x - w).clamp(0.0, 13.0);
@@ -1235,7 +1271,7 @@ impl Bar {
         let (x, icon) = self.place(kind)?;
         let wide = (self.paint.measure(&text, font(12.0, 500), 400.0).0 + 21.0).ceil().min(260.0);
         let left = (x + icon / 2.0 - wide / 2.0).clamp(6.0, (self.wide() - wide - 6.0).max(6.0));
-        Some((Area::new(left.round(), (self.floor() - EDGE - 11.0 - icon - 39.0).round(), wide, 27.0), text))
+        Some((Area::new(left.round(), (self.floor() - self.edge() - 11.0 - icon - 39.0).round(), wide, 27.0), text))
     }
 
     fn draw_menu(&mut self) {
@@ -1279,12 +1315,12 @@ impl Bar {
                 Kind::App(at) => self.apps.get(at).map(|app| app.key.clone())?,
                 other => format!("{other:?}").to_lowercase(),
             };
-            Some(serde_json::json!({ "key": name, "wide": wide, "at": point(Area::new(x, self.floor() - EDGE - 11.0 - self.icon, wide, self.icon)) }))
+            Some(serde_json::json!({ "key": name, "wide": wide, "at": point(Area::new(x, self.floor() - self.edge() - 11.0 - self.icon, wide, self.icon)) }))
         });
         let state = serde_json::json!({
             "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
             "name": self.named.is_some(), "menu": self.menu.as_ref().map(|menu| spots(&menu.spots)), "panel": spots(&self.spots), "pill": self.pill.iter().map(|(tool, text, _)| format!("{tool} {text}")).collect::<Vec<_>>(),
-            "said": self.said, "look": self.settings.look, "welcome": self.settings.welcome, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
+            "said": self.said, "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
             "apps": self.apps.iter().map(|app| serde_json::json!({ "key": app.key, "name": app.name, "pinned": app.pinned, "windows": app.windows.len(), "icon": self.icons.get(&app.key).is_some_and(|icon| icon.is_some()) })).collect::<Vec<_>>(),
             "around": self.menu.as_ref().map(|menu| format!("{:?}", menu.kind)), "origin": self.origin,
         });
