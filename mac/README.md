@@ -105,6 +105,15 @@ In Finder you can also select a file, tap right ⌥ and mouth "convert this".
 - **Focus** learns how you hold your head in the first five seconds, so look at the screen when you press **Focus, 25 min**. It cannot tell a phone from a notebook: press **I'm taking notes** to turn the camera off and keep the timer. Automatic code questions wait until you finish. This part is experimental.
 - **The shelf** remembers where files are, it does not move or copy them. A file leaves the shelf when you drop it somewhere, and the original stays where it was. It holds up to 20 files.
 
+## Answer Claude Code
+
+Turn on **Answer Claude Code from the notch** in the menu bar, or press **Connect Claude Code** when Kavra starts for the first time. From then on the notch opens when Claude Code in your terminal asks for permission or has a question.
+
+- You see the whole command or change before you press **Allow**. A command that can delete files is marked in red and needs a second press. This check knows the usual ways to delete, not all of them, so still read what you allow.
+- The terminal asks at the same time. The first answer counts, and the other question goes away. **Answer in the terminal** closes only the notch.
+- Kavra adds one `PermissionRequest` hook to `~/.claude/settings.json` and keeps a copy of the old file in `~/Library/Application Support/Kavra`. Turning the feature off takes the hook out. If the file is a link or cannot be read, Kavra leaves it alone.
+- When Kavra is not running, everything stays in the terminal. Plans are always approved there.
+
 ## Taps beside the trackpad
 
 Tap the metal to the left or right of the trackpad once, twice or three times. Choose **Tap beside the trackpad…** in the menu bar to pick what each does: music, volume, switching windows, copy and paste, Enter or Esc in an AI tool, opening an app, or one of your own commands.

@@ -4,7 +4,7 @@
 
 See which tool is working, how many tokens it used today and how much of your limit is left, without opening anything. *kavra* is Turkish for "grasp".
 
-![Kavra Bar on Windows: icons grow under the mouse, and the black island opens upwards into a panel](docs/windows.png)
+![The notch opens when Claude Code asks for permission, takes the answer to its question, and shows the latest work, tokens and limits](docs/kavra.gif)
 
 ## Install
 
@@ -29,6 +29,7 @@ The files are built on GitHub from this code; you can see each build under [Acti
 | Tokens today and this week for Claude Code, Codex, Antigravity, OpenCode, Copilot and Gemini CLI | yes | yes |
 | What is left of your Claude and Codex limits | yes | yes |
 | Your latest work in every tool, one click from its folder | yes | yes |
+| Allow or refuse what Claude Code asks, and answer its questions | | yes |
 | Your week as a picture to share | yes | yes |
 | Music controls | yes | yes |
 | A dock that can replace the taskbar | yes | |
@@ -47,6 +48,8 @@ A laptop without a notch gets one that is upside down: a small black island that
 
 ![The island on the Windows taskbar](docs/windows-island.png)
 
+![The Kavra bar: icons grow under the mouse, and the black island opens upwards into a panel](docs/windows.png)
+
 The Kavra bar in detail:
 
 - **Icons grow under the mouse.** Under each app there is one light for each open window, amber for the app in front.
@@ -63,6 +66,8 @@ The bar is on the main screen only. A window on another virtual desktop does not
 ## Mac: Kavra in the notch
 
 ![Kavra's panel under the MacBook notch](docs/mac.png)
+
+**Answer Claude Code without leaving what you are doing.** When it asks for permission or has a question, the notch opens with the whole command and the buttons. The terminal keeps asking too, and the first answer counts. A command that can delete files is marked in red and needs a second press. The first start offers to connect it, which adds one line to `~/.claude/settings.json`; turning it off in the menu bar takes the line out again. In Claude Code's auto mode permission questions are rare, but Claude's own questions still come here.
 
 The Mac app does more: start a coding job from your phone and watch the screen live, control the Mac without a sound, turn a PDF into a Word file by dropping it on the notch. Everything is in the [Mac guide](mac/README.md).
 

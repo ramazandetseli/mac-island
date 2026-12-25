@@ -153,9 +153,9 @@ import SwiftUI
 
     private static var sample: Snapshot {
         var session = Session(tool: .claude, id: "x")
-        session.cwd = "/x/deneme"
-        session.prompt = "Sepete kupon kodu alanı ekle ve toplamı güncelle, sonra testleri çalıştır"
-        session.files = ["/x/cart.py", "/x/test_cart.py"]
+        session.cwd = "/x/shop"
+        session.prompt = L("Add a coupon box to the cart and update the total", "Sepete kupon kodu alanı ekle ve toplamı güncelle, sonra testleri çalıştır")
+        session.files = ["/x/cart.js", "/x/cart.test.js"]
         session.done = true
         session.date = Date().addingTimeInterval(-840)
         func other(_ tool: Tool, _ folder: String, _ prompt: String, _ hours: Double, _ file: String? = nil) -> Session {
@@ -165,8 +165,8 @@ import SwiftUI
         }
         return Snapshot(today: [.claude: Tokens(input: 812_000, output: 96_000), .antigravity: Tokens(input: 240_000, output: 31_000)],
                         week: [120_000, 400_000, 90_000, 610_000, 300_000, 750_000, 1_179_000],
-                        sessions: [session, other(.antigravity, "", "Giriş sayfasındaki hatayı bul ve düzelt", 3), other(.antigravity, "/x/site", "Menüyü telefona uygun yap", 20),
-                                   other(.opencode, "/x/quizler", "Soruları json dosyasına taşı", 50, "sorular.json"), other(.copilot, "/x/api", "Testleri çalıştır", 120)],
+                        sessions: [session, other(.antigravity, "", L("Find and fix the bug on the login page", "Giriş sayfasındaki hatayı bul ve düzelt"), 3), other(.antigravity, "/x/site", L("Make the menu fit on a phone", "Menüyü telefona uygun yap"), 20),
+                                   other(.opencode, "/x/quiz", L("Move the questions into a json file", "Soruları json dosyasına taşı"), 50, "questions.json"), other(.copilot, "/x/api", L("Run the tests", "Testleri çalıştır"), 120)],
                         found: [.claude, .antigravity, .cursor, .opencode, .copilot], spent: [.claude: 2_900_000, .antigravity: 6_100_000, .opencode: 1_240_000, .copilot: 88_000])
     }
 
