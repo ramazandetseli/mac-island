@@ -8,6 +8,7 @@ public static class Hand {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
   [DllImport("user32.dll")] public static extern IntPtr FindWindow(string kind, string name);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr first, IntPtr second);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [StructLayout(LayoutKind.Sequential)] public struct Cursor { public int size, flags; public IntPtr shape; public int x, y; }
@@ -25,7 +26,9 @@ switch ($what) {
   'taskbar' { [Hand]::IsWindowVisible([Hand]::FindWindow('Shell_TrayWnd', $null)) }
   'front' { $text = New-Object Text.StringBuilder 300; [void][Hand]::GetWindowText([Hand]::GetForegroundWindow(), $text, 300); $text.ToString() }
   'full' { $form = New-Object Windows.Forms.Form; $form.Text = 'A game'; $form.FormBorderStyle = 'None'; $form.BackColor = 'DarkGreen'; $form.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $form.StartPosition = 'Manual'; $form.TopMost = $true; $form.Add_Shown({ $form.Activate() }); $clock = New-Object Windows.Forms.Timer; $clock.Interval = $x * 1000; $clock.Add_Tick({ $form.Close() }); $clock.Start(); [void]$form.ShowDialog() }
-  'cost' { function Tree($id) { $id; Get-CimInstance Win32_Process -Filter "ParentProcessId=$id" | ForEach-Object { Tree $_.ProcessId } }; $all = Tree $x; $read = { $sum = 0; $memory = 0; foreach ($one in $all) { $p = Get-Process -Id $one -ErrorAction SilentlyContinue; if ($p) { $sum += $p.TotalProcessorTime.TotalMilliseconds; $memory += $p.PrivateMemorySize64 } }; $sum, $memory }; $one = & $read; Start-Sleep -Seconds $y; $two = & $read; "{0:n0} MB in {1} processes, processor {2:n2}%" -f ($two[1] / 1MB), $all.Count, (($two[0] - $one[0]) / $y / 10) }
+  'drag' { $to = $file.Split(',') | ForEach-Object { [int][double]$_ }; [void][Hand]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 500; [Hand]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); foreach ($step in 1..20) { [void][Hand]::SetCursorPos($x + ($to[0] - $x) * $step / 20, $y + ($to[1] - $y) * $step / 20); Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 300; [Hand]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero) }
+  'close' { [void][Hand]::PostMessage([Hand]::FindWindow($null, $file), 16, [IntPtr]::Zero, [IntPtr]::Zero) }
+  'cost' { function Tree($id) { $id; Get-CimInstance Win32_Process -Filter "ParentProcessId=$id" | ForEach-Object { Tree $_.ProcessId } }; $all = @(Tree $x); $read = { $sum = 0; $memory = 0; foreach ($one in $all) { $p = Get-Process -Id $one -ErrorAction SilentlyContinue; if ($p) { $sum += $p.TotalProcessorTime.TotalMilliseconds; $memory += $p.PrivateMemorySize64 } }; $sum, $memory }; $one = & $read; Start-Sleep -Seconds $y; $two = & $read; $seen = 0; Get-CimInstance Win32_PerfRawData_PerfProc_Process | Where-Object { $all -contains $_.IDProcess } | ForEach-Object { $seen += $_.WorkingSetPrivate }; "{0:n1} MB as Task Manager counts, {1:n1} MB private, {2} processes, processor {3:n3}% of one core" -f ($seen / 1MB), ($two[1] / 1MB), $all.Count, (($two[0] - $one[0]) / $y / 10) }
   'cursor' { [Hand]::Shown() }
   'area' { $size = [Windows.Forms.Screen]::PrimaryScreen; "$($size.Bounds.Height) $($size.WorkingArea.Height)" }
 }

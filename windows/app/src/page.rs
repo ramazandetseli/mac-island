@@ -1,0 +1,113 @@
+//! The settings window. It is a web page in a process of its own, so its browser is in memory only while the window is open.
+use crate::config::{note, Pin, Settings};
+use crate::{shell, words::l, SETTINGS};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::sync::Mutex;
+use tauri::{State, WebviewUrl, WebviewWindowBuilder};
+use windows::core::{w, HSTRING, PCWSTR};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
+
+#[derive(Default)]
+struct Known(Mutex<Vec<Pin>>);
+
+fn tell(message: u32) {
+    unsafe {
+        if let Ok(bar) = FindWindowW(w!("KavraBar"), PCWSTR::null()) {
+            let _ = PostMessageW(Some(bar), message, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+fn change(act: impl FnOnce(&mut Settings)) {
+    let mut settings = Settings::load();
+    act(&mut settings);
+    settings.save();
+    tell(SETTINGS);
+}
+
+#[tauri::command]
+fn begin() -> Value {
+    json!({ "settings": Settings::load() })
+}
+
+#[tauri::command]
+fn save(change: Value) {
+    match Settings::load().with(&change) {
+        Some(next) => self::change(|settings| *settings = next),
+        None => note("settings: a field did not fit"),
+    }
+}
+
+#[derive(Serialize)]
+struct Entry {
+    key: String,
+    name: String,
+    pinned: bool,
+}
+
+#[tauri::command(async)]
+fn all_apps(known: State<Known>) -> Vec<Entry> {
+    shell::com();
+    let pins = Settings::load().pins.unwrap_or_default();
+    let mut all = pins.clone();
+    all.extend(shell::installed().into_iter().filter(|app| !pins.iter().any(|pin| pin.key == app.key)));
+    let entries = all.iter().enumerate().map(|(at, app)| Entry { key: app.key.clone(), name: app.name.clone(), pinned: at < pins.len() }).collect();
+    *crate::lock(&known.0) = all;
+    entries
+}
+
+#[tauri::command(async)]
+fn icon(known: State<Known>, key: String) -> Option<String> {
+    shell::com();
+    let open = crate::lock(&known.0).iter().find(|app| app.key == key).map(|app| app.open.clone())?;
+    shell::picture_url(&shell::icon(&open)?)
+}
+
+#[tauri::command]
+fn pin(known: State<Known>, key: String, on: bool) {
+    let app = crate::lock(&known.0).iter().find(|app| app.key == key).cloned();
+    change(|settings| settings.pin(&key, app.filter(|_| on)));
+}
+
+#[tauri::command(async)]
+fn site() {
+    shell::com();
+    shell::open("https://github.com/ramazandetseli/mac-island");
+}
+
+#[tauri::command]
+fn quit(app: tauri::AppHandle) {
+    tell(WM_CLOSE);
+    app.exit(0);
+}
+
+pub fn run() {
+    let title = l("Kavra settings", "Kavra ayarları");
+    if let Ok(open) = unsafe { FindWindowW(PCWSTR::null(), &HSTRING::from(title)) } {
+        return shell::focus(open.0 as isize);
+    }
+    // The check script looks inside the page through this port.
+    let port = std::env::var("KAVRA_CHECK_PORT").ok().and_then(|port| port.parse::<u16>().ok()).map(|port| format!(" --remote-debugging-port={port}")).unwrap_or_default();
+    let build = tauri::Builder::default()
+        .manage(Known::default())
+        .invoke_handler(tauri::generate_handler![begin, save, all_apps, icon, pin, site, quit])
+        .setup(move |app| {
+            let window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+                .title(title)
+                .additional_browser_args(&format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection{port}"))
+                .inner_size(780.0, 620.0)
+                .min_inner_size(640.0, 440.0)
+                .center()
+                .theme(Some(tauri::Theme::Dark))
+                .background_color(tauri::webview::Color(13, 16, 23, 255))
+                .build()?;
+            shell::focus(window.hwnd()?.0 as isize);
+            Ok(())
+        })
+        .run(tauri::generate_context!());
+    if let Err(trouble) = build {
+        note(&format!("settings window: {trouble}"));
+    }
+}

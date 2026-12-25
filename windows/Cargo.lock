@@ -1686,7 +1686,7 @@ dependencies = [
 
 [[package]]
 name = "kavra"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -1698,6 +1698,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "windows 0.61.3",
+ "windows-numerics 0.2.0",
 ]
 
 [[package]]

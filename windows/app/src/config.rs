@@ -100,6 +100,13 @@ impl Settings {
         Some(serde_json::from_value::<Settings>(all).ok()?.tidy())
     }
 
+    /// Keeps an app in the bar, or takes it out.
+    pub fn pin(&mut self, key: &str, app: Option<Pin>) {
+        let pins = self.pins.get_or_insert_default();
+        pins.retain(|pin| pin.key != key);
+        pins.extend(app);
+    }
+
     fn tidy(mut self) -> Settings {
         self.icon = self.icon.clamp(24.0, 64.0);
         self.grow = self.grow.clamp(1.0, 2.4);

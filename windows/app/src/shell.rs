@@ -1,5 +1,6 @@
 //! Windows itself: which windows are open, what they belong to, and how to open, focus and close them.
 use crate::config::Pin;
+use crate::paint::Pixels;
 use base64::Engine;
 use std::path::{Path, PathBuf};
 use windows::core::{Interface, HSTRING, PCWSTR, PWSTR};
@@ -8,7 +9,7 @@ use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS};
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
-use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ};
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, COINIT_MULTITHREADED, STGM_READ};
 use windows::Win32::System::Threading::{GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_LWIN, VK_MENU};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
@@ -23,6 +24,30 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 const APP_ID: PROPERTYKEY = PROPERTYKEY { fmtid: windows::core::GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3), pid: 5 };
 const LINK_TARGET: PROPERTYKEY = PROPERTYKEY { fmtid: windows::core::GUID::from_u128(0xb9b4b3fc_2b51_4a42_b5d8_324146afcf25), pid: 2 };
+
+pub fn com() {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    }
+}
+
+/// The music controls answer on other threads, so they need the free-threaded kind.
+pub fn free() {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+}
+
+/// Windows can be told to show apps in light colours.
+pub fn light() -> bool {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    let mut value = 0u32;
+    let mut size = 4u32;
+    unsafe {
+        let _ = RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"), &HSTRING::from("AppsUseLightTheme"), RRF_RT_REG_DWORD, None, Some(&mut value as *mut _ as *mut _), Some(&mut size));
+    }
+    value == 1
+}
 
 pub struct Open {
     pub id: isize,
@@ -356,13 +381,7 @@ pub fn title(open: &str) -> Option<String> {
     }
 }
 
-struct Picture {
-    pixels: Vec<u8>,
-    width: u32,
-    height: u32,
-}
-
-fn picture(item: &IShellItemImageFactory, size: i32) -> Option<Picture> {
+fn picture(item: &IShellItemImageFactory, size: i32) -> Option<Pixels> {
     unsafe {
         let bitmap = item.GetImage(windows::Win32::Foundation::SIZE { cx: size, cy: size }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
         let mut about = BITMAP::default();
@@ -388,32 +407,38 @@ fn picture(item: &IShellItemImageFactory, size: i32) -> Option<Picture> {
                 }
             }
         }
-        Some(Picture { pixels, width: width as u32, height: height as u32 })
+        Some(Pixels { data: pixels, width: width as u32, height: height as u32 })
     }
 }
 
-impl Picture {
-    /// An old program has only a small icon, and Windows puts it in the middle of a big, empty frame.
-    fn lost(&self) -> bool {
-        let (wide, tall) = (self.width, self.height);
-        let middle = |at: u32, size: u32| at > size / 3 && at < size - size / 3;
-        let edge = |at: u32, size: u32| at < 5 || at + 5 >= size;
-        !self.pixels.chunks_exact(4).enumerate().any(|(at, pixel)| {
-            let (x, y) = (at as u32 % wide, at as u32 / wide);
-            pixel[3] > 8 && !(middle(x, wide) && middle(y, tall)) && !edge(x, wide) && !edge(y, tall)
-        })
-    }
+/// An old program has only a small icon, and Windows puts it in the middle of a big, empty frame.
+fn lost(picture: &Pixels) -> bool {
+    let (wide, tall) = (picture.width, picture.height);
+    let middle = |at: u32, size: u32| at > size / 3 && at < size - size / 3;
+    let edge = |at: u32, size: u32| at < 5 || at + 5 >= size;
+    !picture.data.chunks_exact(4).enumerate().any(|(at, pixel)| {
+        let (x, y) = (at as u32 % wide, at as u32 / wide);
+        pixel[3] > 8 && !(middle(x, wide) && middle(y, tall)) && !edge(x, wide) && !edge(y, tall)
+    })
 }
 
-/// The icon of a program, a shortcut or a Store app, as a picture the interface can show.
-pub fn icon(open: &str) -> Option<String> {
+/// The icon of a program, a shortcut or a Store app.
+pub fn icon(open: &str) -> Option<Pixels> {
     let item: IShellItemImageFactory = unsafe { SHCreateItemFromParsingName(&HSTRING::from(open), None).ok()? };
     let big = picture(&item, 192)?;
-    let picture = if big.lost() { picture(&item, 48).unwrap_or(big) } else { big };
+    Some(if lost(&big) { picture(&item, 48).unwrap_or(big) } else { big })
+}
+
+pub fn png(picture: &Pixels) -> Option<Vec<u8>> {
     let mut file = Vec::new();
     let mut encoder = png::Encoder::new(&mut file, picture.width, picture.height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
-    encoder.write_header().ok()?.write_image_data(&picture.pixels).ok()?;
-    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(file)))
+    encoder.write_header().ok()?.write_image_data(&picture.data).ok()?;
+    Some(file)
+}
+
+/// A picture in the form a web page can show.
+pub fn picture_url(picture: &Pixels) -> Option<String> {
+    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png(picture)?)))
 }

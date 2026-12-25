@@ -1,5 +1,5 @@
 {
   "identifier": "default",
-  "windows": ["bar", "settings"],
+  "windows": ["settings"],
   "permissions": ["core:event:default"]
 }
