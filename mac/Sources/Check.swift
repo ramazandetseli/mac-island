@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor enum Check {
     static let flag = "--check"
     static let live = "--live"
+    static let demo = "--demo"
     private static var last = ""
 
     static func folder(after flag: String) -> URL? {
@@ -178,6 +179,68 @@ import SwiftUI
         renderer.scale = 2
         guard let image = renderer.cgImage else { return }
         try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    /// Pictures of the interface alone, for the film on GitHub, and a test of what is written into Claude Code's settings.
+    static func play(_ store: Store, to folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        store.notch = CGSize(width: 180, height: 32)
+        func ask(_ tool: String, _ input: [String: Any]) -> Ask? {
+            (try? JSONSerialization.data(withJSONObject: ["tool_name": tool, "cwd": "/x/shop", "tool_input": input] as [String: Any])).flatMap { Ask($0) }
+        }
+        let poses: [(String, () -> Void)] = [
+            ("idle", {
+                store.snapshot = sample
+                store.plan = Left(name: "Claude", five: Left.Window(left: 64), week: Left.Window(left: 88))
+                store.quotas = [Left(name: "Gemini", five: Left.Window(left: 77), week: Left.Window(left: 91))]
+            }),
+            ("working", { store.working = true }),
+            ("ask", {
+                store.asks = [ask("Bash", ["command": "npm install stripe && npm run build", "description": "Add the payment library and build the shop"])].compactMap { $0 }
+                store.mode = .door
+            }),
+            ("delete", { store.asks = [ask("Bash", ["command": "rm -rf dist node_modules", "description": "Start with a clean folder"])].compactMap { $0 } }),
+            ("edit", { store.asks = [ask("Edit", ["file_path": "/x/shop/cart.js", "old_string": "let total = price", "new_string": "let total = price - discount"])].compactMap { $0 } }),
+            ("question", {
+                store.asks = [ask("AskUserQuestion", ["questions": [["question": "Where should the discount code go?", "header": "Place", "multiSelect": false, "options": [
+                    ["label": "In the cart", "description": "People see it before they pay"], ["label": "On the payment page", "description": "One step less in the cart"],
+                ]] as [String: Any]]])].compactMap { $0 }
+            }),
+            ("home", {
+                store.asks = []
+                store.working = false
+                store.mode = .home
+            }),
+        ] + TourView.Page.allCases.map { page in
+            ("tour-\(page)", {
+                store.mode = .tour
+                store.tour = page
+            })
+        }
+        var lines: [String] = []
+        for (name, pose) in poses {
+            pose()
+            lines.append("\(name) \(Int(store.size.width)) \(Int(store.size.height))")
+            let renderer = ImageRenderer(content: RootView(store: store).frame(width: 700, height: 460))
+            renderer.scale = 2
+            if let image = renderer.cgImage { try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png")) }
+        }
+        let home = folder.appendingPathComponent("home"), file = home.appendingPathComponent(".claude/settings.json"), backup = folder.appendingPathComponent("backup.json")
+        func now() -> NSDictionary? { (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? NSDictionary }
+        func check(_ good: Bool, _ text: String) { lines.append((good ? "ok   " : "FAIL ") + text) }
+        check(!Door.connect(true, home: home, binary: "/x/Kavra", backup: backup) && now() == nil, "without Claude Code nothing is written")
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        check(Door.connect(true, home: home, binary: "/x/Kavra", backup: backup) && Door.connect(false, home: home, binary: "/x/Kavra", backup: backup) && now()?.count == 0, "a new settings file is made and emptied")
+        let own = Data(#"{"model":"opus","permissions":{"deny":["Read(.env)"]},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"say done"}]}],"PermissionRequest":[{"matcher":"Bash","hooks":[{"type":"command","command":"mine"}]}]}}"#.utf8)
+        try? own.write(to: file)
+        let before = now()
+        let on = Door.connect(true, home: home, binary: "/x/It's/Kavra", backup: backup) && Door.connect(true, home: home, binary: "/x/It's/Kavra", backup: backup)
+        check(on && ((now()?["hooks"] as? NSDictionary)?["PermissionRequest"] as? [Any])?.count == 2 && now()?["model"] as? String == "opus", "the line is added once and the rest stays")
+        check((try? Data(contentsOf: backup)) != nil, "the old settings are kept")
+        check(Door.connect(false, home: home, binary: "/x/It's/Kavra", backup: backup) && now() == before, "turning it off gives the old settings back")
+        try? Data("{ broken".utf8).write(to: file)
+        check(!Door.connect(true, home: home, binary: "/x/Kavra", backup: backup) && (try? String(contentsOf: file, encoding: .utf8)) == "{ broken", "broken settings are left alone")
+        try? lines.joined(separator: "\n").write(to: folder.appendingPathComponent("report.txt"), atomically: true, encoding: .utf8)
     }
 
     private static func listen() -> String {

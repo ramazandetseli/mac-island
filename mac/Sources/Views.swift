@@ -65,6 +65,8 @@ struct RootView: View {
 
     private var glow: (ratio: Double, tint: Color?) {
         if store.mode == .train { return (store.progress, nil) }
+        if store.mode == .tour { return (store.tourShare, nil) }
+        if store.mode == .door { return (0.5, store.asks.first?.deletes == true ? .ember : .amber) }
         if let quiz = store.quiz, let picked = store.picked {
             return picked == quiz.answer ? (1, .ice) : (store.score.ratio, .ember)
         }
@@ -83,6 +85,8 @@ struct RootView: View {
         case .train: TrainView(store: store, lips: store.lips).transition(.opacity)
         case .phone: PhoneView(store: store).transition(.opacity)
         case .knock: KnockView(store: store).transition(.opacity)
+        case .door: DoorView(store: store).transition(.opacity)
+        case .tour: TourView(store: store).transition(.opacity)
         }
     }
 }
@@ -139,8 +143,10 @@ struct Wings: View {
     }
 
     @ViewBuilder private var sign: some View {
-        if store.mode == .home || store.mode == .quiz {
-            Text(store.mode == .quiz ? store.quizProject : store.project)
+        if store.mode == .tour {
+            EmptyView()
+        } else if [.home, .quiz, .door].contains(store.mode) {
+            Text(store.mode == .quiz ? store.quizProject : store.mode == .door ? store.asks.first?.project ?? "" : store.project)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.light)
                 .lineLimit(1)
@@ -154,6 +160,12 @@ struct Wings: View {
     }
 
     private var corner: String {
+        if store.mode == .tour { return "" }
+        if store.mode == .door {
+            let pages = store.asks.first?.questions.count ?? 0
+            if pages > 1 { return "\(store.doorPage + 1)/\(pages)" }
+            return store.asks.count > 1 ? L("\(store.asks.count - 1) more", "\(store.asks.count - 1) tane daha") : ""
+        }
         if store.focusing { return L("\(store.minutes) min", "\(store.minutes) dk") }
         if store.mode == .closed, !store.counts { return "" }
         return store.snapshot.total == 0 ? "" : short(store.snapshot.total, turkish: turkish)

@@ -20,6 +20,14 @@ jobs:
           set -o pipefail
           bash mac/build.sh pack 2>&1 | tee build.log || {
             grep -E -A4 "error:" build.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::error title=build::/'; echo; exit 1; }
+      - name: Use it
+        run: python3 mac/check.py "$(cd mac && swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Kavra" mac/photos
+      - name: Keep the photos on their own branch
+        if: always() && github.event_name == 'push'
+        run: |
+          [ -d mac/photos ] || exit 0
+          cd mac/photos && git init -qb photos-mac && git add . && git -c user.name=Kavra -c user.email=noreply@github.com commit -qm "Photos of ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" photos-mac
       - uses: actions/upload-artifact@v4
         with:
           name: mac

@@ -15,6 +15,9 @@ enum Main {
         if CommandLine.arguments.contains(Guard.flag) {
             return FileHandle.standardOutput.write(Guard.answer(to: FileHandle.standardInput.readDataToEndOfFile()))
         }
+        if CommandLine.arguments.contains(Door.flag) {
+            return FileHandle.standardOutput.write(Door.wait(FileHandle.standardInput.readDataToEndOfFile()))
+        }
         if CommandLine.arguments.contains(Gate.flag), let place = CommandLine.arguments.last {
             let input = FileHandle.standardInput.readDataToEndOfFile()
             return FileHandle.standardOutput.write(Gate.wait(in: URL(fileURLWithPath: place), input: input))
@@ -115,6 +118,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Check.run(store, screen: screen, to: folder)
             exit(0)
         }
+        if let folder = Check.folder(after: Check.demo) {
+            Check.play(store, to: folder)
+            exit(0)
+        }
         let panel = Panel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -201,6 +208,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        if store.hasClaude {
+            let door = NSMenuItem(title: L("Answer Claude Code from the notch", "Claude Code'a çentikten cevap ver"), action: #selector(toggleDoor), keyEquivalent: "")
+            door.target = self
+            door.state = store.doorOn ? .on : .off
+            menu.addItem(door)
+        }
         let auto = NSMenuItem(title: L("Ask me when code changes", "Kod değişince bana sor"), action: #selector(toggleAuto), keyEquivalent: "")
         auto.target = self
         auto.state = store.auto ? .on : .off
@@ -266,6 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             (L("Edit price list…", "Piyasa listesini düzenle…"), #selector(editMarket)),
             (L("Teach quiz words again", "Soru kelimelerini yeniden öğret"), #selector(teachQuiz)),
             (L("Teach commands again", "Komutları yeniden öğret"), #selector(teachCommands)),
+            (L("Show me around", "Turu tekrar göster"), #selector(showTour)),
         ] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
@@ -273,6 +287,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: L("Quit Kavra", "Kavra'dan çık"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    @objc private func toggleDoor() {
+        store.toggleDoor()
+    }
+
+    @objc private func showTour() {
+        store.startTour()
     }
 
     @objc private func toggleAuto() {

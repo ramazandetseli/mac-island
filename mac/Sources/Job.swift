@@ -131,7 +131,7 @@ final class Job {
         func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         let note = "The user reads your answer on a phone. End with a short plain-text summary in the user's language. Never delete files or throw changes away; name what should be deleted instead."
         let old = resume.map { " --resume " + quote($0) } ?? ""
-        return "exec claude -p --output-format stream-json --verbose --permission-mode acceptEdits --append-system-prompt " + quote(note) + " --settings " + quote(settings) + old
+        return "export \(Door.job)=1; exec claude -p --output-format stream-json --verbose --permission-mode acceptEdits --append-system-prompt " + quote(note) + " --settings " + quote(settings) + old
     }
 
     static func settings(binary: String, asks: String, sandbox: Bool = true) -> Data {

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum Mode {
-    case closed, peek, home, quiz, hole, train, listen, pilot, phone, knock
+    case closed, peek, home, quiz, hole, train, listen, pilot, phone, knock, door, tour
 }
 
 enum Peek: Equatable {
@@ -65,6 +65,18 @@ final class Store: ObservableObject {
     private var rhythm = Rhythm()
     @Published var lastKnock: Knock?
     @Published var steady = false
+    @Published var asks: [Ask] = []
+    @Published var doorPage = 0
+    @Published var ticks: Set<Int> = []
+    @Published var sure = false
+    @Published var doorOn = UserDefaults.standard.bool(forKey: "door") {
+        didSet { UserDefaults.standard.set(doorOn, forKey: "door") }
+    }
+    var replies: [String: String] = [:]
+    var doorShown = Date.distantPast
+    var doorTicking = false
+    var doorWatch: DispatchSourceFileSystemObject?
+    @Published var tour = TourView.Page.hello
     @Published var knocksOn = UserDefaults.standard.bool(forKey: "knocks") {
         didSet { UserDefaults.standard.set(knocksOn, forKey: "knocks") }
     }
@@ -267,6 +279,8 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         case .train: return CGSize(width: 440, height: notch.height + 216)
         case .phone: return CGSize(width: 460, height: notch.height + 236)
         case .knock: return CGSize(width: 500, height: notch.height + 284)
+        case .door: return CGSize(width: 540, height: notch.height + (asks.first.map { DoorView.height($0, doorPage) } ?? 120))
+        case .tour: return CGSize(width: TourView.size.width, height: notch.height + TourView.size.height)
         case .pilot: return CGSize(width: 560, height: notch.height + 262)
         case .listen: return CGSize(width: 520, height: notch.height + 96 + CGFloat((commands.count + 2) / 3) * 26 + (pending?.steps == nil ? 0 : 84))
         }
@@ -289,6 +303,8 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         jukebox.watch(musicOn)
         if cursorOn { connectCursor(true) }
         if commandsOn { waitForPermission() }
+        openDoor()
+        if !UserDefaults.standard.bool(forKey: "toured") { later(1.2) { if self.mode == .closed { self.startTour() } } }
     }
 
     private func refresh() {
@@ -859,7 +875,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         if needed { lips.start() } else { lips.stop() }
     }
 
-    private func show(_ value: Peek, for seconds: Double = 5) {
+    func show(_ value: Peek, for seconds: Double = 5) {
         peek = value
         change(.peek)
         let current = step
@@ -1274,7 +1290,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    private func change(_ next: Mode) {
+    func change(_ next: Mode) {
         step += 1
         let current = step
         let before = size
@@ -1298,7 +1314,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         later(0.6) { if self.step == current { self.resize(self.size) } }
     }
 
-    private func later(_ seconds: Double, _ work: @escaping () -> Void) {
+    func later(_ seconds: Double, _ work: @escaping () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 }
