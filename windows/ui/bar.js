@@ -208,7 +208,7 @@ function fill() {
   const now = new Date(), locale = turkish ? "tr" : "en"
   $("clock").children[0].textContent = now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
   $("clock").children[1].textContent = now.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })
-  const measure = node => { node.style.width = "auto"; return Math.ceil(node.getBoundingClientRect().width) }
+  const measure = node => { const old = node.style.width; node.style.width = "auto"; const width = Math.ceil(node.getBoundingClientRect().width); node.style.width = old; return width }
   pillWidth = Math.max(54, measure($("pill")) + 24); clockWidth = measure($("clock")) + 6
 }
 
@@ -249,7 +249,7 @@ addEventListener("pointermove", event => {
   if (held) return drag(event)
   const inside = event.clientY > innerHeight - edge - Math.max(rest.tall, grow.value * magnified() + 11) - 4 && event.clientX > rest.left + spread(0) - 6 && event.clientX < rest.left + spread(rest.width) + 6
   if (!inside || island.opened) { if (grow.goal) { grow.goal = 0; call(null); wake(); hits() } return }
-  mouse = rest.items.reduce((best, item) => event.clientX >= item.x ? item.from + Math.min(1, (event.clientX - item.x) / (item.wide || 1)) * (item.to - item.from) : best, 0)
+  mouse = event.clientX - rest.left
   const under = rest.items.find(item => item.kind === "app" && event.clientX >= item.x - settings.gap / 2 && event.clientX <= item.x + item.wide + settings.gap / 2)
   if (!grow.goal && settings.grow > 1) { grow.goal = 1; hits() }
   call(under?.key ?? null); decide(); wake()
@@ -304,7 +304,7 @@ listen("away", () => { if (!held) away() })
 listen("elsewhere", () => { menu.close(); if (!settings.welcome) island.open(false); decide() })
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", dress)
 addEventListener("resize", () => { arrange(); draw(); hits() })
-setInterval(() => { const old = $("clock").textContent; fill(); if (old !== $("clock").textContent) { arrange(); draw(); hits() } }, 5000)
+setInterval(() => { const old = pillWidth + clockWidth; fill(); if (old !== pillWidth + clockWidth) { arrange(); draw(); hits() } }, 5000)
 
 invoke("begin").then(first => {
   settings = first.settings; Object.assign(state, first.state); dress(); render()

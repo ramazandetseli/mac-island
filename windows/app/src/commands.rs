@@ -221,8 +221,14 @@ pub fn open_settings(app: AppHandle) {
         .theme(Some(tauri::Theme::Dark))
         .background_color(tauri::webview::Color(13, 16, 23, 255))
         .build();
-    if let Err(trouble) = window {
-        note(&format!("settings window: {trouble}"));
+    match window {
+        // The bar never takes the front, so the new window has to come forward by itself.
+        Ok(window) => {
+            if let Ok(handle) = window.hwnd() {
+                shell::focus(handle.0 as isize);
+            }
+        }
+        Err(trouble) => note(&format!("settings window: {trouble}")),
     }
 }
 
