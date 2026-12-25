@@ -10,6 +10,9 @@ public static class Hand {
   [DllImport("user32.dll")] public static extern IntPtr FindWindow(string kind, string name);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [StructLayout(LayoutKind.Sequential)] public struct Cursor { public int size, flags; public IntPtr shape; public int x, y; }
+  [DllImport("user32.dll")] public static extern bool GetCursorInfo(ref Cursor cursor);
+  public static int Shown() { var cursor = new Cursor(); cursor.size = Marshal.SizeOf(cursor); GetCursorInfo(ref cursor); return cursor.flags; }
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
 }
 "@
@@ -23,5 +26,6 @@ switch ($what) {
   'front' { $text = New-Object Text.StringBuilder 300; [void][Hand]::GetWindowText([Hand]::GetForegroundWindow(), $text, 300); $text.ToString() }
   'full' { $form = New-Object Windows.Forms.Form; $form.Text = 'A game'; $form.FormBorderStyle = 'None'; $form.BackColor = 'DarkGreen'; $form.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $form.StartPosition = 'Manual'; $form.TopMost = $true; $form.Add_Shown({ $form.Activate() }); $clock = New-Object Windows.Forms.Timer; $clock.Interval = $x * 1000; $clock.Add_Tick({ $form.Close() }); $clock.Start(); [void]$form.ShowDialog() }
   'cost' { function Tree($id) { $id; Get-CimInstance Win32_Process -Filter "ParentProcessId=$id" | ForEach-Object { Tree $_.ProcessId } }; $all = Tree $x; $read = { $sum = 0; $memory = 0; foreach ($one in $all) { $p = Get-Process -Id $one -ErrorAction SilentlyContinue; if ($p) { $sum += $p.TotalProcessorTime.TotalMilliseconds; $memory += $p.PrivateMemorySize64 } }; $sum, $memory }; $one = & $read; Start-Sleep -Seconds $y; $two = & $read; "{0:n0} MB in {1} processes, processor {2:n2}%" -f ($two[1] / 1MB), $all.Count, (($two[0] - $one[0]) / $y / 10) }
+  'cursor' { [Hand]::Shown() }
   'area' { $size = [Windows.Forms.Screen]::PrimaryScreen; "$($size.Bounds.Height) $($size.WorkingArea.Height)" }
 }

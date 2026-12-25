@@ -13,7 +13,7 @@ use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFr
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, COINIT_MULTITHREADED};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
-use windows::Win32::UI::WindowsAndMessaging::{GetCursorInfo, GetCursorPos, GetWindowRect, SetWindowPos, CURSORINFO, CURSOR_SHOWING, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorInfo, GetCursorPos, GetWindowRect, SetWindowPos, CURSORINFO, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
 
 /// The height of the bar's window in the interface's own pixels. The panel opens inside it.
 const TALL: f64 = 640.0;
@@ -241,7 +241,7 @@ fn mouse(app: AppHandle, bar: WebviewWindow, window: isize) {
 /// Games that turn with the mouse hide it.
 fn pointer() -> bool {
     let mut about = CURSORINFO { cbSize: std::mem::size_of::<CURSORINFO>() as u32, ..Default::default() };
-    unsafe { GetCursorInfo(&mut about).is_ok() && about.flags == CURSOR_SHOWING }
+    unsafe { GetCursorInfo(&mut about).is_ok() && about.flags.0 != 0 }
 }
 
 fn facts(app: AppHandle) {
