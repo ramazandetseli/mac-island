@@ -301,9 +301,9 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
     }
 
     private func receive(_ next: Snapshot) {
-        let before = tail
+        let before = side
         if next != snapshot { snapshot = next }
-        if tail != before { resize(size) }
+        if side != before { resize(size) }
         let busy = next.latest.map { !$0.done && Date().timeIntervalSince($0.date) < 180 } ?? false
         if busy != working { working = busy }
         for session in next.sessions where session.tool != .antigravity && session.done && finished[session.id] != session.turn {
