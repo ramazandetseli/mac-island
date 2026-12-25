@@ -31,9 +31,23 @@ Lip commands, whisper control and head gestures are experimental.
 
 ## Install
 
-There is no ready-made download yet, so you build it yourself in a minute. The Mac app is in the `mac` folder. A Windows version is planned and will come to this repository too.
+### Mac
 
-You need macOS 14 or later, Xcode or its Command Line Tools (`xcode-select --install`), and Claude Code, Codex or Gemini CLI signed in.
+You need macOS 14 or later, and Claude Code, Codex or Gemini CLI signed in.
+
+1. Download **Kavra-mac.dmg** from the [latest release](https://github.com/ramazandetseli/mac-island/releases/latest).
+2. Open it and drag Kavra onto Applications.
+3. Open Kavra. macOS says it cannot check the app, because Kavra is not signed with a paid Apple developer account. Go to System Settings, Privacy & Security, and press **Open Anyway**. You do this once per version.
+
+After an update, macOS may ask for Kavra's permissions again.
+
+### Windows
+
+Planned. It will be on the same release page.
+
+### Build it yourself
+
+The Mac app is in the `mac` folder. You need Xcode or its Command Line Tools (`xcode-select --install`).
 
 ```bash
 git clone https://github.com/ramazandetseli/mac-island

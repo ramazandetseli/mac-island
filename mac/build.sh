@@ -1,17 +1,22 @@
 #!/bin/bash
 set -e
 cd "$(dirname "$0")"
-swift build -c release
+arch=()
+[ "$1" = pack ] && arch=(--arch arm64 --arch x86_64)
+swift build -c release "${arch[@]}"
+tool=$(swift build -c release "${arch[@]}" --show-bin-path)/Kavra
 app=build/Kavra.app
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
-cp .build/release/Kavra "$app/Contents/MacOS/Kavra"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$tool" "$app/Contents/MacOS/Kavra"
+cp Kavra.icns "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key><string>Kavra</string>
+    <key>CFBundleIconFile</key><string>Kavra</string>
     <key>CFBundleIdentifier</key><string>com.ramazan.kavra</string>
     <key>CFBundleName</key><string>Kavra</string>
     <key>CFBundlePackageType</key><string>APPL</string>
@@ -28,6 +33,19 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+if [ "$1" = pack ]; then
+    codesign --force --sign - "$app"
+    codesign --verify --strict "$app"
+    desk=$(mktemp -d)
+    mv "$app" "$desk/"
+    ln -s /Applications "$desk/Applications"
+    for try in 1 2 3; do
+        hdiutil create -volname Kavra -srcfolder "$desk" -format UDZO -ov build/Kavra-mac.dmg && break
+        [ "$try" = 3 ] && exit 1
+        sleep 5
+    done
+    exit 0
+fi
 identity=$(security find-identity -p codesigning | awk '/"Kavra Local"/ {print $2; exit}')
 [ -n "$identity" ] || identity=$(security find-identity -v -p codesigning | awk 'NR==1 && $2 ~ /^[0-9A-F]+$/ {print $2}')
 old=adhoc
@@ -47,7 +65,7 @@ mv "$app" "$place/"
 sleep 0.5
 extra=()
 if [ -d build/check ]; then
-    .build/release/Kavra --check "$PWD/build/check"
+    "$tool" --check "$PWD/build/check"
     extra=(--args --live "$PWD/build/check")
 fi
 open "$place/Kavra.app" "${extra[@]}" || { sleep 2; open "$place/Kavra.app" "${extra[@]}"; }

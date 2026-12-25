@@ -1,0 +1,36 @@
+name: Mac
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths: ["mac/**", ".github/workflows/mac.yml"]
+  pull_request:
+    paths: ["mac/**", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag must match the version in build.sh
+        if: github.ref_type == 'tag'
+        run: grep -q "<string>${GITHUB_REF_NAME#v}</string>" mac/build.sh
+      - name: Build
+        run: bash mac/build.sh pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kavra-mac
+          path: mac/build/Kavra-mac.dmg
+      - name: Publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --title "Kavra ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" mac/build/Kavra-mac.dmg --clobber
