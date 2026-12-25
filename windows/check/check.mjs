@@ -11,7 +11,8 @@ mkdirSync(out, { recursive: true })
 const nap = time => new Promise(done => setTimeout(done, time))
 const hand = (what, x = 0, y = 0, file = "x") => execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "hand.ps1"), what, Math.round(x), Math.round(y), file], { encoding: "utf8" }).trim()
 let bad = 0
-const say = (good, text) => { console.log(`${good ? "::notice" : "::error"} title=${good ? "ok" : "FAIL"}::${String(text).replace(/\r?\n/g, " / ").slice(0, 900)}`); if (!good) bad++ }
+const all = []
+const say = (good, text) => { const line = `${good ? "ok  " : "FAIL"} ${String(text).replace(/\r?\n/g, " / ").slice(0, 900)}`; all.push(line); writeFileSync(join(out, "report.txt"), all.join("\n")); console.log(good ? line : `::error title=FAIL::${line}`); if (!good) bad++ }
 const until = async (act, text, time = 20000) => { let last; for (const end = Date.now() + time; Date.now() < end; await nap(300)) { try { last = await act(); if (last) { say(true, text); return last } } catch (trouble) { last = trouble.message } } say(false, `${text} (${last})`) }
 
 // a home folder with a little work in it, and a Claude Code that only knows its limits
@@ -59,13 +60,15 @@ await page.evaluate(() => Panel.share()); const day = new Date(), name = `Kavra 
 if (await until(() => existsSync(join(home, "Pictures", name)), "the week is saved")) writeFileSync(join(out, "5-week.png"), readFileSync(join(home, "Pictures", name)))
 say(await page.evaluate(() => Panel.note?.length > 0), "and says so: " + await page.evaluate(() => Panel.note)); await nap(1500)
 hand("move", 300, 200); hand("click"); await until(() => page.evaluate(() => rise.value === 0), "a click elsewhere closes the island")
-await page.evaluate(() => invoke("open_settings")); await nap(2500)
-const second = await chromium.connectOverCDP("http://127.0.0.1:9333"), pages = () => second.contexts().flatMap(context => context.pages())
-const options = await until(() => pages().find(page => page.url().includes("settings.html")), "settings open: " + pages().map(page => page.url()))
-await until(() => options.evaluate(() => $("page").childElementCount > 3), "settings show"); await nap(500); hand("photo", 0, 0, join(out, "6-settings.png"))
-await options.evaluate(() => { save({ look: "dusk", icon: 46 }) }); await until(() => page.evaluate(() => settings.look === "dusk" && document.querySelector(".app").offsetWidth === 46), "a change shows on the bar"); await nap(700); hand("photo", 0, 0, join(out, "7-dusk.png"))
-await options.evaluate(() => [...document.querySelectorAll("nav button")][2].click()); await until(() => options.evaluate(() => document.querySelectorAll(".app").length > 3), "installed apps are listed: " + await options.evaluate(() => document.querySelectorAll(".app").length)); await nap(1500); hand("photo", 0, 0, join(out, "8-apps.png"))
-await options.evaluate(() => save({ hide: "always" })); await options.close(); hand("move", 300, 200); await until(() => page.evaluate(() => down.value > .99), "the bar hides"); hand("photo", 0, 0, join(out, "9-hidden.png"))
+await page.evaluate(() => invoke("open_settings")); await until(() => hand("front") === "Kavra", "settings open in front"); await nap(1200); hand("photo", 0, 0, join(out, "6-settings.png"))
+await page.evaluate(() => save({ look: "dusk", icon: 46 })); await until(() => page.evaluate(() => settings.look === "dusk" && document.querySelector(".app").offsetWidth === 46), "a change shows on the bar"); await nap(700); hand("photo", 0, 0, join(out, "7-dusk.png"))
+hand("move", 165, 169); hand("click"); await nap(4000); hand("photo", 0, 0, join(out, "8-apps.png"))
+const apps = await page.evaluate(() => invoke("all_apps")); say(apps.length > 5 && apps[0].pinned, `installed apps are listed: ${apps.length}, ${apps.slice(0, 12).map(app => app.name).join(", ")}`)
+const extra = apps.find(app => !app.pinned && !/explorer|notepad|edge|terminal/i.test(app.name)); await page.evaluate(key => invoke("pin", { key, on: true }), extra.key)
+await until(() => page.evaluate(key => state.apps.some(app => app.key === key && app.pinned && app.icon), extra.key), `${extra.name} is added to the bar`)
+await page.evaluate(key => invoke("pin", { key, on: false }), extra.key); await until(() => page.evaluate(key => !state.apps.some(app => app.key === key), extra.key), "and removed")
+await page.evaluate(() => { const notepad = state.apps.find(app => app.key.includes("notepad")); menu.app(notepad) }); await nap(500); hand("photo", 0, 0, join(out, "9-menu.png")); await page.evaluate(() => menu.close())
+await page.evaluate(() => save({ hide: "always" })); hand("move", 300, 200); await until(() => page.evaluate(() => down.value > .99), "the bar hides"); hand("photo", 0, 0, join(out, "10-hidden.png"))
 hand("move", 512, full - 1); await until(() => page.evaluate(() => down.value < .01), "the bar comes back at the edge")
 kavra.kill(); await until(() => hand("taskbar") === "True", "Kavra is killed and the Windows taskbar comes back")
 const log = join(home, "Kavra/kavra.log"); if (existsSync(log)) say(!readFileSync(log, "utf8").includes("panic"), "log: " + readFileSync(log, "utf8"))
