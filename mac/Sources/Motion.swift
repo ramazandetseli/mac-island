@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 final class Motion {
     var felt: (Knocker.Sound, Double) -> Void = { _, _ in }
+    var rested: (Bool) -> Void = { _ in }
     private(set) var works = true
     private var thread: Thread?
     private var loop: CFRunLoop?
@@ -36,6 +37,7 @@ final class Motion {
         IOObjectRelease(service)
         loop = CFRunLoopGetCurrent()
         knocker = Knocker()
+        DispatchQueue.main.async { self.rested(false) }
         IOHIDDeviceRegisterInputReportCallback(device, buffer, 64, { context, _, _, _, _, report, length in
             guard let context, length >= 18 else { return }
             Unmanaged<Motion>.fromOpaque(context).takeUnretainedValue().take(report)
@@ -57,7 +59,11 @@ final class Motion {
             return Double(Int32(bitPattern: bits)) / 65536
         }
         let time = ProcessInfo.processInfo.systemUptime
-        guard let sound = knocker.feel(value(6), value(10), value(14), at: time) else { return }
+        let before = knocker.steady
+        let sound = knocker.feel(value(6), value(10), value(14), at: time)
+        let steady = knocker.steady
+        if steady != before { DispatchQueue.main.async { self.rested(steady) } }
+        guard let sound else { return }
         DispatchQueue.main.async { self.felt(sound, time) }
     }
 
@@ -105,7 +111,7 @@ struct KnockView: View {
                 side(.left, L("Left side", "Sol boşluk"))
                 side(.right, L("Right side", "Sağ boşluk"))
             }
-            Text(note).font(.system(size: 12)).foregroundStyle(store.motion.works ? Color.dim : Color.amber).lineLimit(2)
+            Text(note).font(.system(size: 12)).foregroundStyle(store.motion.works && store.steady ? Color.dim : Color.amber).lineLimit(2)
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 Button(store.knocksOn ? L("Turn off", "Kapat, vuruşları dinleme") : L("Turn on", "Vuruşları aç")) { store.toggleKnocks() }.buttonStyle(Pill(strong: !store.knocksOn))
@@ -119,6 +125,7 @@ struct KnockView: View {
 
     private var note: String {
         if !store.motion.works { return L("This Mac's motion sensor cannot be read, so taps do not work here.", "Bu Mac'in hareket sensörü okunamıyor, vuruşlar burada çalışmaz.") }
+        if !store.steady { return L("The Mac is moving, so taps wait. They work again a few seconds after you put it on a table.", "Mac hareketli, vuruşlar bekliyor. Masaya koyunca birkaç saniyede yine çalışır.") }
         if let last = store.lastKnock { return L("Felt: \(last.count) on the \(last.side == .left ? "left" : "right")", "Algılandı: \(last.side == .left ? "solda" : "sağda") \(last.count) vuruş") }
         return L("While this panel is open, taps only light up here.", "Bu panel açıkken vuruşlar sadece burada yanar, iş yapmaz.")
     }

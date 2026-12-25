@@ -64,6 +64,7 @@ final class Store: ObservableObject {
     let motion = Motion()
     private var rhythm = Rhythm()
     @Published var lastKnock: Knock?
+    @Published var steady = false
     @Published var knocksOn = UserDefaults.standard.bool(forKey: "knocks") {
         didSet { UserDefaults.standard.set(knocksOn, forKey: "knocks") }
     }
@@ -271,6 +272,10 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         refresh()
         jukebox.start()
         remote.start()
+        motion.rested = { [weak self] steady in
+            self?.steady = steady
+            if !steady { self?.rhythm.clear() }
+        }
         motion.felt = { [weak self] sound, time in self?.feel(sound, at: time) }
         if knocksOn { motion.start() }
         if remote.active { prepareSenses() }
@@ -574,6 +579,12 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
     private func settle(_ time: Double) {
         let panel = mode == .knock
         guard let knock = rhythm.finish(at: time, longest: { side in panel ? 3 : (1...3).last { self.deeds[side.rawValue + "\($0)"] != nil } ?? 0 }) else { return }
+        // The jolt of lifting the Mac comes just before the movement, so every tap waits a moment to see if it goes on.
+        later(max(0, rhythm.last + 0.45 - time)) { self.obey(knock, in: panel) }
+    }
+
+    private func obey(_ knock: Knock, in panel: Bool) {
+        guard steady else { return }
         if panel {
             withAnimation(.easeOut(duration: 0.15)) { lastKnock = knock }
         } else if knocksOn, let text = deeds[knock.id], let deed = Deed(text) {

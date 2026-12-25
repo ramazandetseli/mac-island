@@ -112,6 +112,7 @@ import SwiftUI
             }),
             ("9-phone", { store.mode = .phone }),
             ("10-knock", {
+                store.steady = true
                 store.lastKnock = Knock(side: .right, count: 2)
                 store.mode = .knock
             }),

@@ -109,7 +109,7 @@ In Finder you can also select a file, tap right ⌥ and mouth "convert this".
 
 Tap the metal to the left or right of the trackpad once, twice or three times. Choose **Tap beside the trackpad…** in the menu bar to pick what each does: music, volume, switching windows, copy and paste, Enter or Esc in an AI tool, opening an app, or one of your own commands.
 
-Kavra feels the taps with the motion sensor inside MacBooks with an M2 chip or newer. Apple does not document this sensor, so an update can break it, and it was tuned on one MacBook Air M2 on a desk; on a bed or your lap it can miss taps. The readings are used on the spot and never saved. Kavra listens only while this is turned on, and ignores taps right after you type or click.
+Kavra feels the taps with the motion sensor inside MacBooks with an M2 chip or newer. Apple does not document this sensor, so an update can break it, and it was tuned on one MacBook Air M2 on a desk. Taps count only while the Mac stands still on something firm: on your lap or while you carry it they are off, and they come back a few seconds after you put it down. The readings are used on the spot and never saved. Kavra listens only while this is turned on, and ignores taps right after you type or click.
 
 ## Phone
 

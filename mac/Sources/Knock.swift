@@ -18,6 +18,14 @@ struct Knocker {
         case knock(Knock.Side), other
     }
 
+    /// The Mac stands on something firm. On a lap, in a hand or in a bag it never stops turning a little, and there a jolt feels like a tap.
+    private(set) var steady = false
+    private var restless = 1.0
+    private var slow = (x: 0.0, y: 0.0, z: 0.0)
+    private var smooth = (x: 0.0, y: 0.0, z: 0.0)
+    private var jolted = -1.0
+    private var quiet = -1.0
+
     private var still: (x: Double, y: Double, z: Double)?
     private var began: Double?
     private var sum = (lean: 0.0, x: 0.0, z: 0.0, top: 0.0)
@@ -30,8 +38,11 @@ struct Knocker {
         last = time
         guard var base = still else {
             still = (x, y, z)
+            slow = (x, y, z)
+            smooth = (x, y, z)
             return nil
         }
+        rest(x, y, z, at: time, gap)
         let move = (x: x - base.x, y: y - base.y, z: z - base.z)
         let size = (move.x * move.x + move.y * move.y + move.z * move.z).squareRoot()
         if began == nil, time >= deaf, size > 4.5 {
@@ -43,12 +54,13 @@ struct Knocker {
             sum.x += move.x * move.x
             sum.z += move.z * move.z
             sum.top = max(sum.top, abs(move.x))
+            jolted = time
             guard time - start >= 0.0225 else { return nil }
             began = nil
             let lean = sum.lean / sum.x
             let real = sum.top > 7.5 && abs(lean) > 0.045 && (sum.z / sum.x).squareRoot() > 0.11 && shaking < 3
             deaf = start + 0.12
-            return real ? .knock(lean < 0 ? .left : .right) : .other
+            return real && steady ? .knock(lean < 0 ? .left : .right) : .other
         }
         let ease = gap / (0.2 + gap)
         base.x += move.x * ease
@@ -58,13 +70,32 @@ struct Knocker {
         if time >= deaf { shaking += (size - shaking) * gap / (0.3 + gap) }
         return nil
     }
+
+    /// Follows the slow turning. A tap shakes the Mac but leaves it where it was, so the moment after one does not count, unless the shaking goes on.
+    private mutating func rest(_ x: Double, _ y: Double, _ z: Double, at time: Double, _ gap: Double) {
+        let ease = gap / (0.1 + gap)
+        smooth.x += (x - smooth.x) * ease
+        smooth.y += (y - smooth.y) * ease
+        smooth.z += (z - smooth.z) * ease
+        if time - jolted > 0.12 { quiet = time }
+        guard quiet == time || time - quiet > 0.35 else { return }
+        let turn = (x: smooth.x - slow.x, y: smooth.y - slow.y, z: smooth.z - slow.z)
+        let size = (turn.x * turn.x + turn.y * turn.y + turn.z * turn.z).squareRoot()
+        restless += (min(size, 1) - restless) * gap / (0.7 + gap)
+        let follow = gap / ((restless < 0.3 ? 4 : 1) + gap)
+        slow.x += (x - slow.x) * follow
+        slow.y += (y - slow.y) * follow
+        slow.z += (z - slow.z) * follow
+        // A desk gives 0.03 to 0.05 here, a lap 0.2 and more.
+        steady = restless < (steady ? 0.13 : 0.1)
+    }
 }
 
 struct Rhythm {
     static let pause = 0.42
     private(set) var side: Knock.Side?
     private(set) var count = 0
-    private var last = -1.0
+    private(set) var last = -1.0
 
     mutating func add(_ side: Knock.Side, at time: Double) {
         if self.side != side || time - last > Self.pause { count = 0 }
