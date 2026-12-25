@@ -21,5 +21,7 @@ switch ($what) {
   'photo' { $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $map = New-Object Drawing.Bitmap $size.Width, $size.Height; $ink = [Drawing.Graphics]::FromImage($map); $ink.CopyFromScreen(0, 0, 0, 0, $map.Size); $map.Save($file) }
   'taskbar' { [Hand]::IsWindowVisible([Hand]::FindWindow('Shell_TrayWnd', $null)) }
   'front' { $text = New-Object Text.StringBuilder 300; [void][Hand]::GetWindowText([Hand]::GetForegroundWindow(), $text, 300); $text.ToString() }
+  'full' { $form = New-Object Windows.Forms.Form; $form.Text = 'A game'; $form.FormBorderStyle = 'None'; $form.BackColor = 'DarkGreen'; $form.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $form.StartPosition = 'Manual'; $form.Add_Shown({ $form.Activate() }); $clock = New-Object Windows.Forms.Timer; $clock.Interval = $x * 1000; $clock.Add_Tick({ $form.Close() }); $clock.Start(); [void]$form.ShowDialog() }
+  'cost' { function Tree($id) { $id; Get-CimInstance Win32_Process -Filter "ParentProcessId=$id" | ForEach-Object { Tree $_.ProcessId } }; $all = Tree $x; $read = { $sum = 0; $memory = 0; foreach ($one in $all) { $p = Get-Process -Id $one -ErrorAction SilentlyContinue; if ($p) { $sum += $p.TotalProcessorTime.TotalMilliseconds; $memory += $p.PrivateMemorySize64 } }; $sum, $memory }; $one = & $read; Start-Sleep -Seconds $y; $two = & $read; "{0:n0} MB in {1} processes, processor {2:n2}%" -f ($two[1] / 1MB), $all.Count, (($two[0] - $one[0]) / $y / 10) }
   'area' { $size = [Windows.Forms.Screen]::PrimaryScreen; "$($size.Bounds.Height) $($size.WorkingArea.Height)" }
 }

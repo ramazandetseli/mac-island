@@ -29,6 +29,8 @@ pub struct Settings {
     pub taskbar: bool,
     pub autostart: bool,
     pub welcome: bool,
+    /// Grows when a new version has to change what an older one saved.
+    pub edition: u32,
     pub pins: Option<Vec<Pin>>,
 }
 
@@ -48,9 +50,10 @@ impl Default for Settings {
             start: true,
             island: true,
             limits: true,
-            taskbar: false,
+            taskbar: true,
             autostart: false,
             welcome: true,
+            edition: 0,
             pins: None,
         }
     }
@@ -68,7 +71,13 @@ pub fn home() -> PathBuf {
 impl Settings {
     pub fn load() -> Settings {
         let text = std::fs::read(folder().join("settings.json")).unwrap_or_default();
-        serde_json::from_slice::<Settings>(&text).unwrap_or_default().tidy()
+        let mut settings = serde_json::from_slice::<Settings>(&text).unwrap_or_default().tidy();
+        if settings.edition < 1 {
+            // Two bars at the bottom of one screen made no sense, so Kavra is now the only one.
+            settings.taskbar = true;
+            settings.edition = 1;
+        }
+        settings
     }
 
     pub fn save(&self) {

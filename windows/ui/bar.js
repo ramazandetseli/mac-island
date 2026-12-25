@@ -233,10 +233,10 @@ function hits() {
 }
 
 // ---- hiding
-let near = false, covered = false, gone = null
+let near = false, covered = false, full = false, gone = null
 function decide() {
-  const wanted = settings.hide === "always" || settings.hide === "covered" && covered
-  const hide = wanted && !near && mouse == null && !island.opened && menu.closed && !held && !settings.welcome
+  const wanted = full || settings.hide === "always" || settings.hide === "covered" && covered
+  const hide = wanted && !near && mouse == null && !island.opened && menu.closed && !held && (full || !settings.welcome)
   clearTimeout(gone)
   if (hide === !!down.goal) return
   if (hide) gone = setTimeout(() => { down.goal = 1; wake(); hits() }, 450)
@@ -299,6 +299,7 @@ listen("apps", event => { if (held?.moving) return; state.apps = event.payload; 
 listen("facts", event => { Object.assign(state, event.payload); render(); if (island.opened && !Panel.note) Panel.render() })
 listen("media", event => { state.media = event.payload; if (island.opened) Panel.render() })
 listen("covered", event => { covered = event.payload; decide() })
+listen("full", event => { full = event.payload; if (full) { island.open(false); menu.close(); down.goal = 1; wake(); hits() } decide() })
 listen("near", event => { near = event.payload; decide() })
 listen("away", () => { if (!held) away() })
 listen("elsewhere", () => { menu.close(); if (!settings.welcome) island.open(false); decide() })

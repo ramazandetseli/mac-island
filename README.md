@@ -46,7 +46,8 @@ A laptop without a notch gets one that is upside down. A small bar sits at the b
 - **Click** to open an app, bring it forward or put it away. **Middle-click** for a new window. **Right-click** for its windows and to keep it in the bar.
 - **Drag** icons to change their order, or pull one up out of the bar to remove it. Drop a program on the bar to add it. The apps on your Windows taskbar are there from the start.
 - **Make it yours** in the settings: icon size, growth, spacing, corners, colour, solidity, and when the bar hides.
-- **The Windows taskbar** stays unless you choose to hide it. It comes back when you close Kavra, also after a crash. Right-click the clock to bring it up for 15 seconds, for example for the icons beside the clock.
+- **In a full-screen game or film** the bar goes away. Rest the mouse at the very bottom of the screen to call it.
+- **It is the only bar.** Kavra hides the Windows taskbar, and brings it back when you close Kavra, also after a crash. You can keep both in the settings. Right-click the clock to bring it up for 15 seconds, for example for the icons beside the clock.
 
 The bar is on the main screen only. A window on another virtual desktop does not show in it.
 

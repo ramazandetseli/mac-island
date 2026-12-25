@@ -24,11 +24,11 @@ const Panel = {
       make("h2", {}, L("This is Kavra Bar", "Kavra Bar'a hoş geldin")),
       make("p", {}, L("Your pinned apps are already here. Right-click one to pin or remove it, drag to change the order, and drop a program on the bar to add it.",
         "Sabitlediğin uygulamalar geldi bile. Sabitlemek ya da çıkarmak için sağ tıkla, sırasını değiştirmek için sürükle, yeni bir program eklemek için barın üstüne bırak.")),
-      make("p", {}, L("Shall I hide the Windows taskbar? It comes back when you close Kavra, and you can bring it up at any time by right-clicking the clock.",
-        "Windows'un kendi çubuğunu gizleyeyim mi? Kavra'yı kapatınca geri gelir. İstediğin an saate sağ tıklayıp da çağırabilirsin.")),
+      make("p", {}, L("This is your only bar now. The Windows taskbar comes back when you close Kavra, and right-clicking the clock brings it up for 15 seconds, for example for the icons beside the clock.",
+        "Artık altta tek bar bu. Windows'un çubuğu Kavra'yı kapatınca geri gelir. Saatin yanındaki simgeler lazım olursa saate sağ tıkla, 15 saniyeliğine çağır.")),
       make("div", {},
-        make("button", { class: "main strong", onclick: () => save({ taskbar: true, welcome: false }) }, L("Hide it", "Gizle")),
-        make("button", { class: "main", onclick: () => save({ taskbar: false, welcome: false }) }, L("Keep it", "Kalsın"))))
+        make("button", { class: "main strong", onclick: () => save({ welcome: false }) }, L("Good", "Tamam")),
+        make("button", { class: "main", onclick: () => save({ taskbar: false, welcome: false }) }, L("Keep the Windows taskbar too", "Windows çubuğu da kalsın"))))
   },
 
   render() {

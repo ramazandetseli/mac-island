@@ -45,7 +45,7 @@ await until(() => page.evaluate(() => rise.value > .99), "the welcome opens"); h
 const [full] = hand("area").split(" ").map(Number)
 const at = async key => { const place = await spot(key), low = full - (await floor()) * await page.evaluate(() => devicePixelRatio); return [place.x, low + place.y] }
 
-await page.click(".hello .strong"); await until(() => hand("taskbar") === "False", "the Windows taskbar hides")
+say(hand("taskbar") === "False", "the Windows taskbar is hidden from the start"); await page.click(".hello .strong")
 await until(() => page.evaluate(() => rise.value === 0 && !settings.welcome), "the welcome closes"); await nap(1500)
 const [, work] = hand("area").split(" ").map(Number); say(work < full && work > full - 120, `windows leave room for the bar: ${work} of ${full}`)
 hand("photo", 0, 0, join(out, "2-bar.png"))
@@ -71,6 +71,12 @@ await page.evaluate(key => invoke("pin", { key, on: false }), extra.key); await 
 await page.evaluate(() => { const notepad = state.apps.find(app => app.key.includes("notepad")); menu.app(notepad) }); await nap(500); hand("photo", 0, 0, join(out, "9-menu.png")); await page.evaluate(() => menu.close())
 await page.evaluate(() => save({ hide: "always" })); hand("move", 300, 200); await until(() => page.evaluate(() => down.value > .99), "the bar hides"); hand("photo", 0, 0, join(out, "10-hidden.png"))
 hand("move", 512, full - 1); await until(() => page.evaluate(() => down.value < .01), "the bar comes back at the edge")
+await page.evaluate(() => save({ hide: "never" })); await nap(1500); hand("move", 300, 200); await nap(1500)
+say(true, "cost at rest: " + hand("cost", kavra.pid, 20))
+const game = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "hand.ps1"), "full", "45"], { stdio: "ignore" })
+await until(() => hand("front") === "A game", "a game fills the screen"); await until(() => page.evaluate(() => full && down.value > .99), "the bar goes away"); await nap(1500); hand("photo", 0, 0, join(out, "11-game.png"))
+hand("move", 512, full - 1); await until(() => page.evaluate(() => down.value < .01), "the mouse at the very bottom calls it"); await nap(400); hand("photo", 0, 0, join(out, "12-game-bar.png"))
+hand("move", 512, 200); await until(() => page.evaluate(() => down.value > .99), "and it leaves again"); game.kill(); await nap(1500)
 kavra.kill(); await until(() => hand("taskbar") === "True", "Kavra is killed and the Windows taskbar comes back")
 const log = join(home, "Kavra/kavra.log"); if (existsSync(log)) say(!readFileSync(log, "utf8").includes("panic"), "log: " + readFileSync(log, "utf8"))
 console.log(bad ? `${bad} FAILED` : "ALL OK"); process.exit(bad ? 1 : 0)

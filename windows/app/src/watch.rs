@@ -13,7 +13,7 @@ use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFr
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, COINIT_MULTITHREADED};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
-use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorInfo, GetCursorPos, GetWindowRect, SetWindowPos, CURSORINFO, CURSOR_SHOWING, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
 
 /// The height of the bar's window in the interface's own pixels. The panel opens inside it.
 const TALL: f64 = 640.0;
@@ -111,7 +111,11 @@ fn windows(app: AppHandle, own: WebviewWindow, bar: isize) {
         let place = (screen.left, floor - tall, screen.right - screen.left, tall);
         let room = (settings.hide == "never").then(|| RECT { left: screen.left, right: screen.right, top: floor - ((settings.icon + 30.0) * scale) as i32, bottom: floor });
         let front = shell::front();
-        let full = filled(front, screen);
+        let full = if shell::ours(front) { kavra.full.load(Relaxed) } else { filled(front, screen) };
+        if kavra.full.swap(full, Relaxed) != full {
+            let _ = app.emit("full", full);
+        }
+        let full = full && !kavra.called.load(Relaxed);
         // Windows moves windows by itself when the free part of the screen changes, so the real place counts.
         let mut real = RECT::default();
         let stayed = unsafe { GetWindowRect(handle, &mut real).is_ok() } && (real.left, real.top, real.right - real.left, real.bottom - real.top) == place;
@@ -184,6 +188,7 @@ fn mouse(app: AppHandle, bar: WebviewWindow, window: isize) {
     let kavra = app.state::<Kavra>();
     let handle = HWND(window as *mut _);
     let (mut inside, mut near, mut down) = (None, false, false);
+    let (mut held, mut gone): (Option<Instant>, Option<Instant>) = (None, None);
     loop {
         let mut point = POINT::default();
         let mut place = RECT::default();
@@ -201,7 +206,24 @@ fn mouse(app: AppHandle, bar: WebviewWindow, window: isize) {
                 inside = Some(now);
             }
             let icon = lock(&kavra.settings).icon;
-            let edge = close && if near { y > f64::from(place.bottom - place.top) / scale - icon - 40.0 } else { point.y >= place.bottom - 2 };
+            if kavra.full.load(Relaxed) {
+                // Over a game the bar comes only when a visible mouse rests at the very bottom for a moment.
+                let bottom = close && point.y >= place.bottom - 2 && pointer();
+                held = if bottom { held.or_else(|| Some(Instant::now())) } else { None };
+                if !kavra.called.load(Relaxed) && held.is_some_and(|time| time.elapsed() > Duration::from_millis(250)) {
+                    kavra.called.store(true, Relaxed);
+                    let _ = bar.show();
+                }
+                let busy = near || now || lock(&kavra.areas).len() > 1;
+                gone = if busy { None } else { gone.or_else(|| Some(Instant::now())) };
+                if gone.is_some_and(|time| time.elapsed() > Duration::from_millis(1200)) && kavra.called.swap(false, Relaxed) {
+                    let _ = bar.hide();
+                }
+            } else {
+                kavra.called.store(false, Relaxed);
+            }
+            let ready = !kavra.full.load(Relaxed) || kavra.called.load(Relaxed);
+            let edge = ready && close && if near { y > f64::from(place.bottom - place.top) / scale - icon - 40.0 } else { point.y >= place.bottom - 2 };
             if edge != near {
                 near = edge;
                 let _ = app.emit("near", near);
@@ -214,6 +236,12 @@ fn mouse(app: AppHandle, bar: WebviewWindow, window: isize) {
         }
         std::thread::sleep(Duration::from_millis(if close { 10 } else { 50 }));
     }
+}
+
+/// Games that turn with the mouse hide it.
+fn pointer() -> bool {
+    let mut about = CURSORINFO { cbSize: std::mem::size_of::<CURSORINFO>() as u32, ..Default::default() };
+    unsafe { GetCursorInfo(&mut about).is_ok() && about.flags == CURSOR_SHOWING }
 }
 
 fn facts(app: AppHandle) {

@@ -64,6 +64,10 @@ pub struct Kavra {
     /// Until when the Windows taskbar stays visible although it is set to hide.
     pub peek: AtomicI64,
     pub moved: AtomicBool,
+    /// Something fills the whole screen, such as a game.
+    pub full: AtomicBool,
+    /// The bar was called over it with the mouse.
+    pub called: AtomicBool,
     pub asked: AtomicBool,
 }
 
