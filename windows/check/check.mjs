@@ -31,8 +31,11 @@ const kavra = spawn(program, { env, stdio: "ignore" }), folder = join(home, "Kav
 const state = () => { for (let left = 20; left; left--) try { return JSON.parse(readFileSync(join(folder, "state.json"), "utf8")) } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30) } return {} }
 const is = (test, text, time) => until(() => test(state()), text, time)
 const photo = name => hand("photo", 0, 0, join(out, name))
-const item = key => state().items.find(item => item.key === key || item.key.includes(key))
-const spot = (where, name) => state()[where].find(spot => spot.name.includes(name))
+// Right after a click the bar may still be on its way, so these two wait for it.
+const patient = find => { for (let left = 100; left; left--) { const found = find(); if (found) return found; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50) } throw Error("not there: " + find) }
+const item = key => patient(() => state().items?.find(item => item.key === key || item.key.includes(key)))
+const spot = (where, name) => patient(() => state()[where]?.find(spot => spot.name.includes(name)))
+process.on("uncaughtException", trouble => { say(false, "the check stopped: " + trouble.stack); process.exit(1) })
 const press = async ([x, y], what = "click") => { hand("move", x, y); await nap(150); hand(what); await nap(300) }
 if (!await is(now => now.apps?.length > 1 && now.apps.some(app => app.key.includes("notepad") && app.windows), "the bar starts and finds the open windows", 40000)) {
   photo("0-start.png"); const log = join(folder, "kavra.log")
