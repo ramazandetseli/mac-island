@@ -13,7 +13,7 @@ use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFr
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, COINIT_MULTITHREADED};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
-use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect, SetWindowPos, HWND_TOPMOST, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW};
+use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
 
 /// The height of the bar's window in the interface's own pixels. The panel opens inside it.
 const TALL: f64 = 640.0;
@@ -42,7 +42,8 @@ pub fn start(app: AppHandle, bar: WebviewWindow) {
             work(app);
         });
     };
-    run(Box::new(move |app| windows(app, window)));
+    let own = bar.clone();
+    run(Box::new(move |app| windows(app, own, window)));
     run(Box::new(move |app| mouse(app, bar, window)));
     run(Box::new(facts));
     run(Box::new(claude));
@@ -83,7 +84,7 @@ fn touches(id: isize, low: RECT) -> bool {
     read && place.left < low.right && place.right > low.left && place.top < low.bottom && place.bottom > low.top + 1
 }
 
-fn windows(app: AppHandle, bar: isize) {
+fn windows(app: AppHandle, own: WebviewWindow, bar: isize) {
     let kavra = app.state::<Kavra>();
     let handle = HWND(bar as *mut _);
     if lock(&kavra.settings).pins.is_none() {
@@ -112,9 +113,11 @@ fn windows(app: AppHandle, bar: isize) {
         let front = shell::front();
         let full = filled(front, screen);
         if spot != Some(place) || shown != Some(!full) || kavra.moved.swap(false, Relaxed) {
-            let flags = if full { SWP_HIDEWINDOW } else { SWP_SHOWWINDOW };
             unsafe {
-                let _ = SetWindowPos(handle, Some(HWND_TOPMOST), place.0, place.1, place.2, place.3, SWP_NOACTIVATE | flags);
+                let _ = SetWindowPos(handle, Some(HWND_TOPMOST), place.0, place.1, place.2, place.3, SWP_NOACTIVATE);
+            }
+            if shown != Some(!full) {
+                let _ = if full { own.hide() } else { own.show() };
             }
             (spot, shown) = (Some(place), Some(!full));
         } else if !full {
