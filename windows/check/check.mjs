@@ -76,7 +76,7 @@ say(true, "cost at rest: " + hand("cost", kavra.pid, 20))
 const game = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "hand.ps1"), "full", "45"], { stdio: "ignore" })
 await nap(5000); hand("move", 300, 200); hand("click"); await until(() => hand("front") === "A game", "a game fills the screen"); await until(() => page.evaluate(() => full && down.value > .99), "the bar goes away"); await nap(1500); hand("photo", 0, 0, join(out, "11-game.png"))
 const cursor = hand("cursor"); hand("move", 512, full - 1)
-if (cursor === "1") {
+if (cursor !== "0") {
   await until(() => page.evaluate(() => down.value < .01), "the mouse at the very bottom calls it"); await nap(400); hand("photo", 0, 0, join(out, "12-game-bar.png"))
   hand("move", 512, 200); await until(() => page.evaluate(() => down.value > .99), "and it leaves again")
 } else { await nap(1500); say(await page.evaluate(() => down.value > .99), `without a visible mouse (${cursor}) the bar stays away`) }
