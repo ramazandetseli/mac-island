@@ -206,7 +206,7 @@ function fill() {
     : [make("span", {}, total ? short(total) : "Kavra")]))
   $("pill").setAttribute("aria-label", L("Kavra: work, tokens and limits", "Kavra: işler, token'lar ve limitler"))
   const now = new Date(), locale = turkish ? "tr" : "en"
-  $("clock").children[0].textContent = now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
+  $("clock").children[0].textContent = now.toLocaleTimeString(locale, { hour: L("numeric", "2-digit"), minute: "2-digit" })
   $("clock").children[1].textContent = now.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })
   const measure = node => { const old = node.style.width; node.style.width = "auto"; const width = Math.ceil(node.getBoundingClientRect().width); node.style.width = old; return width }
   pillWidth = Math.max(54, measure($("pill")) + 24); clockWidth = measure($("clock")) + 6

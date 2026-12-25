@@ -112,7 +112,10 @@ fn windows(app: AppHandle, own: WebviewWindow, bar: isize) {
         let room = (settings.hide == "never").then(|| RECT { left: screen.left, right: screen.right, top: floor - ((settings.icon + 30.0) * scale) as i32, bottom: floor });
         let front = shell::front();
         let full = filled(front, screen);
-        if spot != Some(place) || shown != Some(!full) || kavra.moved.swap(false, Relaxed) {
+        // Windows moves windows by itself when the free part of the screen changes, so the real place counts.
+        let mut real = RECT::default();
+        let stayed = unsafe { GetWindowRect(handle, &mut real).is_ok() } && (real.left, real.top, real.right - real.left, real.bottom - real.top) == place;
+        if !stayed || spot != Some(place) || shown != Some(!full) || kavra.moved.swap(false, Relaxed) {
             unsafe {
                 let _ = SetWindowPos(handle, Some(HWND_TOPMOST), place.0, place.1, place.2, place.3, SWP_NOACTIVATE);
             }

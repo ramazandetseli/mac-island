@@ -5,7 +5,7 @@ const Panel = {
     if (minutes < 1) return L("now", "şimdi")
     if (minutes < 60) return L(`${minutes} min ago`, `${minutes} dk önce`)
     if (minutes < 1440) return L(`${Math.floor(minutes / 60)} h ago`, `${Math.floor(minutes / 60)} sa önce`)
-    return L(`${Math.floor(minutes / 1440)} days ago`, `${Math.floor(minutes / 1440)} gün önce`)
+    return L(minutes < 2880 ? "yesterday" : `${Math.floor(minutes / 1440)} days ago`, `${Math.floor(minutes / 1440)} gün önce`)
   },
   least(left) {
     const now = Date.now() / 1000

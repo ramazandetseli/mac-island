@@ -238,7 +238,8 @@ pub fn installed() -> Vec<Pin> {
                 let Some(item) = item[0].take() else { break };
                 let name = |kind: SIGDN| item.GetDisplayName(kind).map(taken).unwrap_or_default();
                 let (title, id) = (name(SIGDN_NORMALDISPLAY), name(SIGDN_PARENTRELATIVEPARSING));
-                if title.is_empty() || id.is_empty() || id.starts_with("http") {
+                let word = title.to_lowercase();
+                if title.is_empty() || id.is_empty() || id.starts_with("http") || word.starts_with("uninstall") || word.contains("kaldır") {
                     continue;
                 }
                 let target = item.cast::<IShellItem2>().and_then(|item| item.GetString(&LINK_TARGET)).map(taken).unwrap_or_default();
@@ -355,15 +356,19 @@ pub fn title(open: &str) -> Option<String> {
     }
 }
 
-/// The icon of a program, a shortcut or a Store app, as a picture the interface can show.
-pub fn icon(open: &str) -> Option<String> {
+struct Picture {
+    pixels: Vec<u8>,
+    width: u32,
+    height: u32,
+}
+
+fn picture(item: &IShellItemImageFactory, size: i32) -> Option<Picture> {
     unsafe {
-        let item: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(open), None).ok()?;
-        let bitmap = item.GetImage(windows::Win32::Foundation::SIZE { cx: 192, cy: 192 }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
+        let bitmap = item.GetImage(windows::Win32::Foundation::SIZE { cx: size, cy: size }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK).ok()?;
         let mut about = BITMAP::default();
         GetObjectW(bitmap.into(), std::mem::size_of::<BITMAP>() as i32, Some(&mut about as *mut _ as *mut _));
-        let (width, height) = (about.bmWidth, about.bmHeight);
-        let mut pixels = vec![0u8; (width * height * 4).max(0) as usize];
+        let (width, height) = (about.bmWidth.max(0), about.bmHeight.max(0));
+        let mut pixels = vec![0u8; (width * height * 4) as usize];
         let mut info = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: width, biHeight: -height, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
         let screen = GetDC(None);
         let lines = GetDIBits(screen, bitmap, 0, height as u32, Some(pixels.as_mut_ptr() as *mut _), &mut info, DIB_RGB_COLORS);
@@ -383,11 +388,32 @@ pub fn icon(open: &str) -> Option<String> {
                 }
             }
         }
-        let mut file = Vec::new();
-        let mut encoder = png::Encoder::new(&mut file, width as u32, height as u32);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder.write_header().ok()?.write_image_data(&pixels).ok()?;
-        Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(file)))
+        Some(Picture { pixels, width: width as u32, height: height as u32 })
     }
+}
+
+impl Picture {
+    /// An old program has only a small icon, and Windows puts it in the middle of a big, empty frame.
+    fn lost(&self) -> bool {
+        let (wide, tall) = (self.width, self.height);
+        let middle = |at: u32, size: u32| at > size / 3 && at < size - size / 3;
+        let edge = |at: u32, size: u32| at < 5 || at + 5 >= size;
+        !self.pixels.chunks_exact(4).enumerate().any(|(at, pixel)| {
+            let (x, y) = (at as u32 % wide, at as u32 / wide);
+            pixel[3] > 8 && !(middle(x, wide) && middle(y, tall)) && !edge(x, wide) && !edge(y, tall)
+        })
+    }
+}
+
+/// The icon of a program, a shortcut or a Store app, as a picture the interface can show.
+pub fn icon(open: &str) -> Option<String> {
+    let item: IShellItemImageFactory = unsafe { SHCreateItemFromParsingName(&HSTRING::from(open), None).ok()? };
+    let big = picture(&item, 192)?;
+    let picture = if big.lost() { picture(&item, 48).unwrap_or(big) } else { big };
+    let mut file = Vec::new();
+    let mut encoder = png::Encoder::new(&mut file, picture.width, picture.height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header().ok()?.write_image_data(&picture.pixels).ok()?;
+    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(file)))
 }
