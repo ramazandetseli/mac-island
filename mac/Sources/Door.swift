@@ -100,7 +100,8 @@ enum Door {
         }
         guard (try? data.write(to: file, options: .atomic)) != nil else { return Data() }
         let claude = ancestor()
-        var before: Set<Int32>?
+        let command = bare(ask.tool == "Bash" ? ask.detail : "")
+        let before = claude.map(children) ?? []
         for step in 1...14_000 {
             Thread.sleep(forTimeInterval: 0.25)
             if let data = try? Data(contentsOf: answer) {
@@ -109,11 +110,7 @@ enum Door {
             guard step % 4 == 0 else { continue }
             if getppid() == 1 || !host || transcript.settled() { return Data() }
             // A command that was allowed in the terminal runs as a new process under Claude Code.
-            if ask.tool == "Bash", let claude {
-                let now = children(of: claude)
-                if let before, !now.subtracting(before).isEmpty { return Data() }
-                before = now
-            }
+            if !command.isEmpty, let claude, children(of: claude).subtracting(before).contains(where: { bare(words(of: $0)).contains(command) }) { return Data() }
         }
         return Data()
     }
@@ -151,6 +148,21 @@ enum Door {
         var list = [Int32](repeating: 0, count: 512)
         let count = proc_listchildpids(process, &list, Int32(list.count * MemoryLayout<Int32>.size))
         return Set(list.prefix(max(0, min(Int(count), list.count))).filter { $0 > 0 })
+    }
+
+    /// The words a process was started with.
+    private static func words(of process: Int32) -> String {
+        var name = [CTL_KERN, KERN_PROCARGS2, process]
+        var size = 0
+        guard sysctl(&name, 3, nil, &size, nil, 0) == 0, size > 4 else { return "" }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&name, 3, &buffer, &size, nil, 0) == 0, size > 4 else { return "" }
+        return String(decoding: buffer[4..<size], as: UTF8.self)
+    }
+
+    /// A command as it looks after a shell has wrapped it in its own quotes.
+    private static func bare(_ text: String) -> String {
+        String(text.unicodeScalars.filter { !"'\"\\".unicodeScalars.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0) })
     }
 
     // MARK: Claude Code's settings

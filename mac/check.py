@@ -56,7 +56,8 @@ log.write_text(row("assistant", {"type": "tool_use", "name": "Edit", "id": "t1",
 hook = ask(tool="Edit", transcript=log, file_path="/x/a.js", old_string="a", new_string="b"); until(asked); time.sleep(2.5); say(hook.poll() is None, "a question stays while nobody answers")
 with log.open("a") as file: file.write(row("user", {"type": "tool_result", "tool_use_id": "t1", "content": "ok"}))
 say(ended(hook) == "" and not asked(), "an answer in the terminal closes it here")
-hook = ask("sleep 6"); until(asked); time.sleep(3); command = subprocess.Popen(["/bin/sleep", "6"]); say(ended(hook, 5) == "", "a command allowed in the terminal closes it too"); command.kill()
+hook = ask("sleep 6 && echo 'it works'"); until(asked); time.sleep(1); other = subprocess.Popen(["/bin/sleep", "6"]); time.sleep(3); say(hook.poll() is None, "another program of Claude Code does not close it")
+command = subprocess.Popen(["/bin/zsh", "-c", "true && eval 'sleep 6 && echo '\"'\"'it works'\"'\"''"]); say(ended(hook, 5) == "", "a command allowed in the terminal closes it too"); command.kill()
 hook = ask(); until(asked); hook.kill(); say(until(lambda: not asked(), 4), "a question whose Claude Code is gone disappears")
 hook = ask(); until(asked); app.terminate(); say(ended(hook, 6) == "", "when Kavra ends, the question stays in the terminal"); app.kill(); app.wait()
 
