@@ -28,6 +28,12 @@ await nap(3000)
 const kavra = spawn(program, { env, stdio: "ignore" })
 let browser
 await until(async () => browser = await chromium.connectOverCDP("http://127.0.0.1:9333"), "the interface starts", 40000)
+if (!browser?.contexts) {
+  hand("photo", 0, 0, join(out, "0-start.png"))
+  const log = join(home, "Kavra/kavra.log")
+  say(false, `exit ${kavra.exitCode}, log: ${existsSync(log) ? readFileSync(log, "utf8") : "none"}, front "${hand("front")}", processes: ` + execFileSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"Name='kavra.exe' or Name='msedgewebview2.exe'\" | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(260, $_.CommandLine.Length)) }"], { encoding: "utf8" }))
+  process.exit(1)
+}
 const page = await until(() => browser.contexts()[0].pages().find(page => page.url().includes("bar.html")), "the bar opens")
 page.on("pageerror", trouble => say(false, "page: " + trouble.message))
 const spot = async key => page.evaluate(key => { const item = rest.items.find(item => item.key === key || item.key.includes(key)); return item && { x: (item.x + item.wide / 2) * devicePixelRatio, wide: item.wide, y: innerHeight - edge - 11 - settings.icon / 2 } }, key)
