@@ -1,0 +1,116 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::path::PathBuf;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pin {
+    pub key: String,
+    pub name: String,
+    /// What to open: a program, a shortcut or an entry of the shell's apps folder.
+    pub open: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub icon: f64,
+    pub grow: f64,
+    pub gap: f64,
+    pub round: f64,
+    pub solid: f64,
+    pub look: String,
+    pub tint: String,
+    pub hide: String,
+    pub names: bool,
+    pub clock: bool,
+    pub start: bool,
+    pub island: bool,
+    pub limits: bool,
+    pub taskbar: bool,
+    pub autostart: bool,
+    pub welcome: bool,
+    pub pins: Option<Vec<Pin>>,
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings {
+            icon: 34.0,
+            grow: 1.75,
+            gap: 8.0,
+            round: 18.0,
+            solid: 0.92,
+            look: "night".into(),
+            tint: "#2b3a55".into(),
+            hide: "never".into(),
+            names: true,
+            clock: true,
+            start: true,
+            island: true,
+            limits: true,
+            taskbar: false,
+            autostart: false,
+            welcome: true,
+            pins: None,
+        }
+    }
+}
+
+pub fn folder() -> PathBuf {
+    let base = std::env::var_os("KAVRA_HOME").or_else(|| std::env::var_os("APPDATA")).map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    base.join("Kavra")
+}
+
+pub fn home() -> PathBuf {
+    std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default()
+}
+
+impl Settings {
+    pub fn load() -> Settings {
+        let text = std::fs::read(folder().join("settings.json")).unwrap_or_default();
+        serde_json::from_slice::<Settings>(&text).unwrap_or_default().tidy()
+    }
+
+    pub fn save(&self) {
+        let folder = folder();
+        let _ = std::fs::create_dir_all(&folder);
+        if let Ok(text) = serde_json::to_vec_pretty(self) {
+            let new = folder.join("settings.new");
+            if std::fs::write(&new, text).is_ok() {
+                let _ = std::fs::rename(new, folder.join("settings.json"));
+            }
+        }
+    }
+
+    /// Takes the fields the interface sent. Pins have their own commands.
+    pub fn with(&self, change: &Value) -> Option<Settings> {
+        let mut all = serde_json::to_value(self).ok()?;
+        for (name, value) in change.as_object()?.iter().filter(|(name, _)| *name != "pins") {
+            *all.get_mut(name)? = value.clone();
+        }
+        Some(serde_json::from_value::<Settings>(all).ok()?.tidy())
+    }
+
+    fn tidy(mut self) -> Settings {
+        self.icon = self.icon.clamp(24.0, 64.0);
+        self.grow = self.grow.clamp(1.0, 2.4);
+        self.gap = self.gap.clamp(2.0, 20.0);
+        self.round = self.round.clamp(0.0, 36.0);
+        self.solid = self.solid.clamp(0.15, 1.0);
+        if self.tint.len() != 7 || !self.tint.starts_with('#') || !self.tint[1..].chars().all(|letter| letter.is_ascii_hexdigit()) {
+            self.tint = Settings::default().tint;
+        }
+        self
+    }
+}
+
+pub fn note(text: &str) {
+    use std::io::Write;
+    let path = folder().join("kavra.log");
+    if path.metadata().is_ok_and(|about| about.len() > 200_000) {
+        let _ = std::fs::remove_file(&path);
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{} {text}", chrono::Local::now().format("%F %T"));
+    }
+}

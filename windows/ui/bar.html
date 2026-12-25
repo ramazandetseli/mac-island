@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Kavra</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="bar.css">
+</head>
+<body>
+<div id="stage">
+  <div id="bar"></div>
+  <div id="apps"></div>
+  <svg id="island" aria-hidden="true">
+    <defs><linearGradient id="horizon"><stop offset="0" stop-color="#ffb357"/><stop offset=".5" stop-color="#edf2fa"/><stop offset="1" stop-color="#7dbaff"/></linearGradient></defs>
+    <path id="shape"/>
+    <path id="glow"/>
+    <path id="edge"/>
+  </svg>
+  <button id="pill"></button>
+  <section id="panel"></section>
+  <button id="clock"><b></b><span></span></button>
+  <div id="name" role="tooltip"></div>
+  <div id="menu" role="menu" hidden></div>
+</div>
+<script src="base.js"></script>
+<script src="card.js"></script>
+<script src="panel.js"></script>
+<script src="bar.js"></script>
+</body>
+</html>

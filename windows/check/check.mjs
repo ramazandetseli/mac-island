@@ -1,0 +1,64 @@
+// Runs the built app on a real Windows desktop and uses it: node check.mjs <kavra.exe> <folder for the photos>
+import { execFileSync, spawn } from "node:child_process"
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs"
+import { join, resolve, dirname } from "node:path"
+import { fileURLToPath } from "node:url"
+import { tmpdir } from "node:os"
+import { chromium } from "playwright-core"
+
+const [program, out] = process.argv.slice(2).map(path => resolve(path)), here = dirname(fileURLToPath(import.meta.url))
+mkdirSync(out, { recursive: true })
+const nap = time => new Promise(done => setTimeout(done, time))
+const hand = (what, x = 0, y = 0, file = "x") => execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "hand.ps1"), what, Math.round(x), Math.round(y), file], { encoding: "utf8" }).trim()
+let bad = 0
+const say = (good, text) => { console.log(`${good ? "::notice" : "::error"} title=${good ? "ok" : "FAIL"}::${String(text).replace(/\r?\n/g, " / ").slice(0, 900)}`); if (!good) bad++ }
+const until = async (act, text, time = 20000) => { let last; for (const end = Date.now() + time; Date.now() < end; await nap(300)) { try { last = await act(); if (last) { say(true, text); return last } } catch (trouble) { last = trouble.message } } say(false, `${text} (${last})`) }
+
+// a home folder with a little work in it, and a Claude Code that only knows its limits
+const home = join(tmpdir(), "kavra-check"), project = join(home, "magaza"), ago = time => new Date(Date.now() - time * 1000).toISOString()
+mkdirSync(join(home, ".claude/projects/magaza"), { recursive: true }); mkdirSync(project, { recursive: true }); mkdirSync(join(home, "Pictures"), { recursive: true }); mkdirSync(join(home, "bin"), { recursive: true })
+const line = (type, time, message) => JSON.stringify({ type, timestamp: ago(time), sessionId: "a", cwd: project, requestId: String(time), message }) + "\n"
+const answer = (time, input, output) => line("assistant", time, { id: "m" + time, stop_reason: "end_turn", content: [], usage: { input_tokens: input, output_tokens: output } })
+writeFileSync(join(home, ".claude/projects/magaza/a.jsonl"), [6, 5, 3, 2, 1].map((day, at) => line("user", day * 86400, { content: "Add a discount code box to the cart" }) + answer(day * 86400 - 9, [400, 900, 200, 650, 1200][at] * 1000, 40000)).join("") + line("user", 900, { content: "Add a discount code box to the cart" }) + answer(840, 1_500_000, 90_000))
+writeFileSync(join(home, "bin/claude.cmd"), "@echo Current session: 12%% used, resets 11pm (UTC)\r\n@echo Current week (all models): 31%% used, resets 11pm (UTC)\r\n")
+
+const env = { ...process.env, KAVRA_HOME: home, USERPROFILE: home, PATH: join(home, "bin") + ";" + process.env.PATH, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9333" }
+const notes = spawn("notepad.exe", { detached: true, stdio: "ignore" }); notes.unref()
+await nap(3000)
+const kavra = spawn(program, { env, stdio: "ignore" })
+let browser
+await until(async () => browser = await chromium.connectOverCDP("http://127.0.0.1:9333"), "the interface starts", 40000)
+const page = await until(() => browser.contexts()[0].pages().find(page => page.url().includes("bar.html")), "the bar opens")
+page.on("pageerror", trouble => say(false, "page: " + trouble.message))
+const spot = async key => page.evaluate(key => { const item = rest.items.find(item => item.key === key || item.key.includes(key)); return item && { x: (item.x + item.wide / 2) * devicePixelRatio, wide: item.wide, y: innerHeight - edge - 11 - settings.icon / 2 } }, key)
+const floor = () => page.evaluate(() => innerHeight)
+await until(() => page.evaluate(() => state.apps.length > 1 && state.apps.some(app => app.key.includes("notepad") && app.windows.length)), "open windows are found")
+say(true, "apps: " + await page.evaluate(() => state.apps.map(app => `${app.name} [${app.key}] ${app.windows.length}${app.pinned ? " pinned" : ""}${app.icon ? "" : " NO ICON"}`).join(" | ")))
+await until(() => page.evaluate(() => rise.value > .99), "the welcome opens"); hand("photo", 0, 0, join(out, "1-welcome.png"))
+const [full] = hand("area").split(" ").map(Number)
+const at = async key => { const place = await spot(key), low = full - (await floor()) * await page.evaluate(() => devicePixelRatio); return [place.x, low + place.y] }
+
+await page.click(".hello .strong"); await until(() => hand("taskbar") === "False", "the Windows taskbar hides")
+await until(() => page.evaluate(() => rise.value === 0 && !settings.welcome), "the welcome closes"); await nap(1500)
+const [, work] = hand("area").split(" ").map(Number); say(work < full && work > full - 120, `windows leave room for the bar: ${work} of ${full}`)
+hand("photo", 0, 0, join(out, "2-bar.png"))
+hand("move", ...await at("notepad")); await nap(600)
+say(await page.evaluate(() => rest.items.find(item => item.key.includes("notepad")).wide > settings.icon * 1.5 && getComputedStyle($("name")).opacity === "1"), "the icon grows under the real mouse"); hand("photo", 0, 0, join(out, "3-grown.png"))
+const before = hand("front"); hand("click"); await nap(1200); const after = hand("front"); hand("click"); await nap(1200); const again = hand("front")
+say(before !== after || after !== again, `a click brings the window up and down: "${before}" > "${after}" > "${again}"`)
+hand("move", ...await at("pill")); hand("click"); await until(() => page.evaluate(() => rise.value > .99), "the island opens")
+await until(() => page.evaluate(() => $("pill").textContent.includes("69")), "Claude's limit is read", 15000); await nap(800); hand("photo", 0, 0, join(out, "4-island.png"))
+say(await page.evaluate(() => $("panel").innerText.includes("magaza") && state.snapshot.days.filter(Boolean).length === 6), "work and tokens are read: " + await page.evaluate(() => $("panel").innerText.slice(0, 200)))
+await page.evaluate(() => Panel.share()); const day = new Date(), name = `Kavra ${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}.png`
+if (await until(() => existsSync(join(home, "Pictures", name)), "the week is saved")) writeFileSync(join(out, "5-week.png"), readFileSync(join(home, "Pictures", name)))
+say(await page.evaluate(() => Panel.note?.length > 0), "and says so: " + await page.evaluate(() => Panel.note)); await nap(1500)
+hand("move", 300, 200); hand("click"); await until(() => page.evaluate(() => rise.value === 0), "a click elsewhere closes the island")
+await page.evaluate(() => invoke("open_settings")); const options = await until(() => browser.contexts()[0].pages().find(page => page.url().includes("settings.html")), "settings open")
+await until(() => options.evaluate(() => $("page").childElementCount > 3), "settings show"); await nap(500); hand("photo", 0, 0, join(out, "6-settings.png"))
+await options.evaluate(() => { save({ look: "dusk", icon: 46 }) }); await until(() => page.evaluate(() => settings.look === "dusk" && document.querySelector(".app").offsetWidth === 46), "a change shows on the bar"); await nap(700); hand("photo", 0, 0, join(out, "7-dusk.png"))
+await options.evaluate(() => [...document.querySelectorAll("nav button")][2].click()); await until(() => options.evaluate(() => document.querySelectorAll(".app").length > 3), "installed apps are listed: " + await options.evaluate(() => document.querySelectorAll(".app").length)); await nap(1500); hand("photo", 0, 0, join(out, "8-apps.png"))
+await options.evaluate(() => save({ hide: "always" })); await options.close(); hand("move", 300, 200); await until(() => page.evaluate(() => down.value > .99), "the bar hides"); hand("photo", 0, 0, join(out, "9-hidden.png"))
+hand("move", 512, full - 1); await until(() => page.evaluate(() => down.value < .01), "the bar comes back at the edge")
+kavra.kill(); await until(() => hand("taskbar") === "True", "Kavra is killed and the Windows taskbar comes back")
+const log = join(home, "Kavra/kavra.log"); if (existsSync(log)) say(!readFileSync(log, "utf8").includes("panic"), "log: " + readFileSync(log, "utf8"))
+console.log(bad ? `${bad} FAILED` : "ALL OK"); process.exit(bad ? 1 : 0)

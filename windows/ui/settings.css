@@ -1,0 +1,21 @@
+:root { font-size: 14px }
+html, body { height: 100% }
+body { display: grid; grid-template-columns: 176px 1fr; background: #0d1017; overflow: hidden; user-select: none }
+nav { padding: 20px 12px; display: flex; flex-direction: column; gap: 2px; background: linear-gradient(180deg, #080a11, #0b1428 52%, #1d2444 80%, #4a3a55 94%, #a9694a) }
+nav button { text-align: left; padding: 8px 12px; border-radius: 9px; color: #b8c2d4 } nav button:hover { background: rgb(255 255 255 / .07) }
+nav button[aria-selected="true"] { background: rgb(255 255 255 / .13); color: var(--light); font-weight: 600 }
+main { overflow-y: auto; padding: 26px 30px 40px } main::-webkit-scrollbar { width: 10px } main::-webkit-scrollbar-thumb { background: #2a303d; border-radius: 5px; border: 3px solid #0d1017 }
+h1 { font-size: 22px; font-weight: 600; letter-spacing: -.3px; margin-bottom: 4px } h1 + p { color: var(--dim); margin-bottom: 18px; line-height: 1.5; max-width: 52ch }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 20px; padding: 13px 0; border-top: 1px solid #1c212c } .row:first-of-type { border-top: 0 }
+.row label, .row strong { font-weight: 500 } .row small { grid-column: 1; color: var(--dim); font-size: 12.5px; line-height: 1.45; max-width: 46ch }
+.slide { display: flex; align-items: center; gap: 12px } .slide output { width: 46px; text-align: right; font-variant-numeric: tabular-nums; color: var(--dim) }
+input[type="range"] { appearance: none; width: 190px; height: 20px; background: none } input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--ice) var(--at), #2a303d var(--at)) }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--light) }
+input[type="checkbox"] { appearance: none; width: 40px; height: 22px; border-radius: 11px; background: #2a303d; position: relative; transition: background .15s } input[type="checkbox"]::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--light); transition: transform .15s } input[type="checkbox"]:checked { background: #3d84d6 } input[type="checkbox"]:checked::after { transform: translateX(18px) }
+.pick { display: flex; background: #171b24; border-radius: 10px; padding: 3px } .pick button { padding: 6px 12px; border-radius: 8px; color: var(--dim) } .pick button[aria-pressed="true"] { background: #2d3443; color: var(--light) }
+.looks { grid-column: 1 / 3; display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 4px } .looks button { padding: 0 0 8px; border-radius: 12px; background: #141822; overflow: hidden; color: var(--dim); font-size: 12.5px } .looks button[aria-pressed="true"] { color: var(--light); box-shadow: 0 0 0 2px var(--ice) }
+.looks i { display: grid; place-items: center; height: 54px; margin-bottom: 7px; background: linear-gradient(160deg, #24435e, #6d8a96 60%, #c9b79c) } .looks i::after { content: ""; width: 74%; height: 17px; border-radius: 7px; background: var(--back); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12) }
+input[type="color"] { appearance: none; width: 42px; height: 28px; border: 0; background: none } input[type="color"]::-webkit-color-swatch { border: 1px solid #3a4152; border-radius: 8px } input[type="color"]::-webkit-color-swatch-wrapper { padding: 0 }
+input[type="search"] { font: inherit; color: inherit; width: 100%; padding: 9px 13px; border-radius: 10px; border: 1px solid #262c39; background: #141822; margin-bottom: 10px } input[type="search"]::placeholder { color: #7b8596 }
+.app { display: flex; align-items: center; gap: 12px; padding: 7px 4px; border-top: 1px solid #1c212c } .app img, .app u { width: 28px; height: 28px } .app u { border-radius: 7px; background: #262c39; display: grid; place-items: center; text-decoration: none; font-weight: 600 } .app b { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.soft { padding: 7px 14px; border-radius: 9px; background: #1d222d } .soft:hover { background: #282f3d }

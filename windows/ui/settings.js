@@ -1,0 +1,72 @@
+let settings = {}, tab = "look", found = null
+let pending = null
+function save(change) {
+  Object.assign(settings, change)
+  if (pending) return Object.assign(pending, change)
+  pending = { ...change }
+  setTimeout(() => { invoke("save", { change: pending }); pending = null }, 30)
+}
+const tabs = { look: L("Appearance", "Görünüm"), act: L("Behaviour", "Davranış"), apps: L("Apps", "Uygulamalar"), kavra: "Kavra" }
+
+const row = (title, control, note) => make("div", { class: "row" }, make("strong", {}, title), control, note && make("small", {}, note))
+function slide(title, name, low, high, step, show, note) {
+  const out = make("output", {}, show(settings[name]))
+  const input = make("input", { type: "range", min: low, max: high, step, value: settings[name], "aria-label": title })
+  const paint = () => input.style.setProperty("--at", (input.value - low) / (high - low) * 100 + "%")
+  input.oninput = () => { paint(); out.textContent = show(+input.value); save({ [name]: +input.value }) }
+  paint(); return row(title, make("div", { class: "slide" }, input, out), note)
+}
+function flip(title, name, note) {
+  const input = make("input", { type: "checkbox", "aria-label": title }); input.checked = settings[name]
+  input.onchange = () => save({ [name]: input.checked }); return row(title, input, note)
+}
+function pick(title, name, options, note) {
+  const box = make("div", { class: "pick" }, ...Object.entries(options).map(([value, text]) => make("button", { "aria-pressed": settings[name] === value, onclick: () => { save({ [name]: value }); render() } }, text)))
+  return row(title, box, note)
+}
+
+const pages = {
+  look() {
+    const looks = { night: [L("Night", "Gece"), "#11141c"], day: [L("Day", "Gündüz"), "#f4f6fa"], dusk: [L("Dusk", "Alacakaranlık"), "linear-gradient(180deg,#1d2444,#4a3a55 70%,#a9694a)"], auto: [L("Follow Windows", "Windows gibi"), "linear-gradient(90deg,#11141c 50%,#f4f6fa 50%)"], custom: [L("Your colour", "Kendi rengin"), settings.tint] }
+    const picker = make("input", { type: "color", value: settings.tint, "aria-label": L("Your colour", "Kendi rengin") }); picker.oninput = () => save({ tint: picker.value, look: "custom" }); picker.onchange = render
+    return [make("h1", {}, tabs.look), make("p", {}, L("Every change shows on the bar at once.", "Her değişiklik anında barda görünür.")),
+      make("div", { class: "row" }, make("strong", {}, L("Colour", "Renk")), settings.look === "custom" ? picker : null,
+        make("div", { class: "looks" }, ...Object.entries(looks).map(([key, [name, back]]) => { const node = make("button", { "aria-pressed": settings.look === key, onclick: () => { save({ look: key }); render() } }, make("i"), name); node.style.setProperty("--back", back); return node }))),
+      slide(L("Icon size", "İkon boyu"), "icon", 24, 64, 1, value => value + " px"),
+      slide(L("Growth under the mouse", "Üstüne gelince büyüme"), "grow", 1, 2.4, .05, value => value === 1 ? L("off", "kapalı") : "×" + value.toFixed(2).replace(".", L(".", ","))),
+      slide(L("Space between icons", "İkon arası boşluk"), "gap", 2, 20, 1, value => value + " px"),
+      slide(L("Corners", "Köşe yuvarlaklığı"), "round", 0, 36, 1, value => value + " px"),
+      slide(L("Solidity", "Doluluk"), "solid", .15, 1, .01, value => percent(Math.round(value * 100)), L("Lower lets more of the wallpaper through.", "Düşürdükçe arkadaki duvar kağıdı daha çok görünür."))]
+  },
+  act: () => [make("h1", {}, tabs.act), make("p", {}, L("When the bar shows and what is on it.", "Bar ne zaman görünsün, üstünde ne olsun.")),
+    pick(L("Hide the bar", "Barı gizle"), "hide", { never: L("Never", "Hiç"), covered: L("Under windows", "Pencere altında"), always: L("Always", "Her zaman") }, L("A hidden bar comes back when the mouse touches the bottom of the screen. If it never hides, windows leave room for it.", "Gizli bar, fareyi ekranın en altına değdirince gelir. Hiç gizlenmezse pencereler ona yer bırakır.")),
+    flip(L("Hide the Windows taskbar", "Windows çubuğunu gizle"), "taskbar", L("It comes back when you close Kavra.", "Kavra'yı kapatınca geri gelir.")),
+    flip(L("Start button", "Başlat düğmesi"), "start"), flip(L("Clock", "Saat"), "clock"), flip(L("Names above the icons", "İkonların üstünde ad"), "names"),
+    flip(L("Open when Windows starts", "Windows açılınca başlat"), "autostart")],
+  apps() {
+    const list = make("div"), search = make("input", { type: "search", placeholder: L("Search your apps", "Uygulamalarında ara") })
+    const show = () => {
+      const word = search.value.toLocaleLowerCase()
+      const rows = (found ?? []).filter(app => app.name.toLocaleLowerCase().includes(word)).sort((a, b) => b.pinned - a.pinned || a.name.localeCompare(b.name)).slice(0, 60)
+      list.replaceChildren(...(found ? rows.length ? rows.map(app => {
+        const icon = app.icon ? make("img", { src: app.icon, alt: "" }) : make("u", {}, app.name.slice(0, 1).toUpperCase())
+        if (!app.icon && !app.asked) { app.asked = true; invoke("icon", { key: app.key }).then(url => { if (url) { app.icon = url; icon.replaceWith(make("img", { src: url, alt: "" })) } }) }
+        return make("div", { class: "app" }, icon, make("b", {}, app.name), make("button", { class: "soft", onclick: async () => { app.pinned = !app.pinned; await invoke("pin", { key: app.key, on: app.pinned, name: app.name }); show() } }, app.pinned ? L("Remove", "Çıkar") : L("Add", "Ekle")))
+      }) : [make("p", {}, L("No app has this name.", "Bu adda uygulama yok."))] : [make("p", {}, L("Looking for your apps…", "Uygulamaların aranıyor…"))]))
+    }
+    search.oninput = show; if (!found) invoke("all_apps").then(all => { found = all; show() }); show()
+    return [make("h1", {}, tabs.apps), make("p", {}, L("Pick what stays on the bar. To change the order, drag the icons on the bar.", "Barda hangileri dursun, seç. Sırayı değiştirmek için barda sürükle.")), search, list]
+  },
+  kavra: () => [make("h1", {}, "Kavra"), make("p", {}, L("The black island in the bar. Click it to see your latest work, tokens and what is left of your limits.", "Bardaki siyah ada. Tıklayınca son işlerin, token'ların ve kalan limitlerin açılır.")),
+    flip(L("Show the island", "Adayı göster"), "island"),
+    flip(L("Show what is left of my limits", "Kalan limitleri göster"), "limits", L("Claude's comes from Claude Code's own usage command, Codex's from its logs. Nothing leaves your computer except that command's own request to Anthropic.", "Claude'unki Claude Code'un kendi kullanım komutundan, Codex'inki kendi kayıtlarından gelir. O komutun Anthropic'e sorusu dışında bilgisayarından bir şey çıkmaz.")),
+    row(L("Kavra on GitHub", "GitHub'da Kavra"), make("button", { class: "soft", onclick: () => invoke("site") }, L("Open", "Aç"))),
+    row(L("Quit Kavra", "Kavra'yı kapat"), make("button", { class: "soft", onclick: () => invoke("quit") }, L("Quit", "Kapat")))],
+}
+
+function render() {
+  $("tabs").replaceChildren(...Object.entries(tabs).map(([key, name]) => make("button", { role: "tab", "aria-selected": key === tab, onclick: () => { tab = key; render(); $("page").scrollTop = 0 } }, name)))
+  $("page").replaceChildren(...pages[tab]().filter(Boolean))
+}
+listen("settings", event => { const other = JSON.stringify(event.payload) !== JSON.stringify(settings); if (other && !document.activeElement?.matches("input[type=range], input[type=color]")) { settings = event.payload; render() } })
+invoke("begin").then(first => { settings = first.settings; render() })

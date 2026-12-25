@@ -1,0 +1,10 @@
+:root {
+  --amber: #ffb357; --light: #edf2fa; --ice: #7dbaff; --ember: #ff6b5c; --dim: #949eb0;
+  --horizon: linear-gradient(90deg, var(--amber), var(--light), var(--ice));
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px; color: var(--light); -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; margin: 0; padding: 0 }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: default }
+svg.sign { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block }
+:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px }

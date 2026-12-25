@@ -1,0 +1,81 @@
+name: Build
+
+on:
+  push:
+    branches: [main, "try/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash mac/build.sh pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: mac/build/Kavra-mac.dmg
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            windows/target
+          key: windows-${{ hashFiles('windows/Cargo.lock') }}
+      - name: Test and build
+        run: |
+          set -o pipefail
+          (cargo test -p kavra-core && cd app && npx --yes @tauri-apps/cli@2 build) 2>&1 | tee build.log || {
+            grep -E -A6 "^error|Error" build.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::error title=build::/'; echo; exit 1; }
+          cp target/release/bundle/nsis/*-setup.exe Kavra-windows.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: windows/Kavra-windows.exe
+      - name: Use it on a real desktop
+        run: |
+          cd check
+          npm install --no-save --no-package-lock playwright-core@1
+          node check.mjs ../target/release/kavra.exe ../photos
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-photos
+          path: windows/photos
+
+      - name: Keep the photos on their own branch
+        if: always() && github.event_name == 'push'
+        run: |
+          [ -d photos ] || exit 0
+          cd photos && git init -qb photos && git add . && git -c user.name=Kavra -c user.email=noreply@github.com commit -qm "Photos of ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" photos
+
+  publish:
+    needs: [mac, windows]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+      - name: Publish a new version
+        run: |
+          version=$(sed -n 's/.*CFBundleShortVersionString<\/key><string>\(.*\)<\/string>.*/\1/p' mac/build.sh)
+          [ "$version" = "$(jq -r .version windows/app/tauri.conf.json)" ] || { echo "::error::The Mac and Windows versions differ"; exit 1; }
+          gh release view "v$version" >/dev/null 2>&1 && exit 0
+          gh release create "v$version" mac/Kavra-mac.dmg windows/Kavra-windows.exe --target "$GITHUB_SHA" --title "Kavra $version" --generate-notes
