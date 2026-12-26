@@ -44,6 +44,8 @@ pub enum Kind {
     Line,
     Island,
     Clock,
+    /// The line that shows the desktop.
+    Desk,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -72,6 +74,7 @@ pub struct Shape {
     pub start: bool,
     pub island: Option<f32>,
     pub clock: Option<f32>,
+    pub desk: bool,
 }
 
 impl Row {
@@ -97,6 +100,9 @@ impl Row {
         }
         if let Some(width) = shape.clock {
             put(Kind::Clock, width);
+        }
+        if shape.desk {
+            put(Kind::Desk, 8.0);
         }
         Row { items, width: at - shape.gap + pad }
     }
@@ -138,7 +144,7 @@ mod tests {
     use super::*;
 
     fn row() -> Row {
-        Row::new(7, &Shape { icon: 34.0, gap: 8.0, start: true, island: Some(90.0), clock: Some(60.0) })
+        Row::new(7, &Shape { icon: 34.0, gap: 8.0, start: true, island: Some(90.0), clock: Some(60.0), desk: false })
     }
 
     #[test]
@@ -146,7 +152,7 @@ mod tests {
         let row = row();
         assert_eq!(row.items.len(), 11);
         assert!((row.width - (8.0 + 8.0 * 42.0 + 9.0 + 98.0 + 60.0 + 8.0)).abs() < 0.01);
-        assert_eq!(Row::new(2, &Shape { icon: 30.0, gap: 4.0, start: false, island: None, clock: None }).width, 8.0 + 34.0 + 30.0 + 8.0);
+        assert_eq!(Row::new(2, &Shape { icon: 30.0, gap: 4.0, start: false, island: None, clock: None, desk: false }).width, 8.0 + 34.0 + 30.0 + 8.0);
     }
 
     #[test]

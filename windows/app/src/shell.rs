@@ -60,7 +60,7 @@ fn text(buffer: &[u16]) -> String {
     String::from_utf16_lossy(&buffer[..buffer.iter().position(|letter| *letter == 0).unwrap_or(buffer.len())])
 }
 
-fn taken(text: PWSTR) -> String {
+pub fn taken(text: PWSTR) -> String {
     unsafe {
         let result = text.to_string().unwrap_or_default();
         CoTaskMemFree(Some(text.0 as *const _));
@@ -422,8 +422,58 @@ fn lost(picture: &Pixels) -> bool {
     })
 }
 
+/// The picture of a Store app as it is. Asked for an icon, Windows would put a plate in the app's colour behind it.
+fn plain(id: &str) -> Option<Pixels> {
+    use kavra_core::search::{best, logo};
+    let place = windows::ApplicationModel::AppInfo::GetFromAppUserModelId(&HSTRING::from(id)).and_then(|app| app.Package()?.InstalledPath()).ok()?.to_string_lossy();
+    let place = Path::new(&place);
+    let manifest = std::fs::read(place.join("AppxManifest.xml")).ok()?;
+    let logo = logo(&String::from_utf8_lossy(&manifest), id.split('!').nth(1)?)?;
+    let (folder, name) = logo.rsplit_once(['\\', '/']).map_or((place.to_path_buf(), logo.as_str()), |(folder, name)| (place.join(folder), name));
+    let names: Vec<String> = std::fs::read_dir(&folder).ok()?.flatten().map(|file| file.file_name().to_string_lossy().into_owned()).collect();
+    trimmed(read_png(&folder.join(best(&names, name)?))?)
+}
+
+fn read_png(file: &Path) -> Option<Pixels> {
+    let mut decoder = png::Decoder::new(std::fs::File::open(file).ok()?);
+    decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut reader = decoder.read_info().ok()?;
+    let mut data = vec![0; reader.output_buffer_size()];
+    let about = reader.next_frame(&mut data).ok()?;
+    data.truncate(about.buffer_size());
+    let data = match about.color_type {
+        png::ColorType::Rgba => data,
+        png::ColorType::GrayscaleAlpha => data.chunks_exact(2).flat_map(|pixel| [pixel[0], pixel[0], pixel[0], pixel[1]]).collect(),
+        _ => return None,
+    };
+    Some(Pixels { data, width: about.width, height: about.height })
+}
+
+/// Cuts the empty edge off, so that this icon is as big as the others. It stays square.
+fn trimmed(picture: Pixels) -> Option<Pixels> {
+    let (wide, tall) = (picture.width as usize, picture.height as usize);
+    let seen = |x: usize, y: usize| picture.data[(y * wide + x) * 4 + 3] > 12;
+    let left = (0..wide).find(|x| (0..tall).any(|y| seen(*x, y)))?;
+    let right = (0..wide).rfind(|x| (0..tall).any(|y| seen(*x, y)))?;
+    let top = (0..tall).find(|y| (0..wide).any(|x| seen(x, *y)))?;
+    let bottom = (0..tall).rfind(|y| (0..wide).any(|x| seen(x, *y)))?;
+    let inside = (right - left + 1).max(bottom - top + 1);
+    let size = (inside as f32 * 1.06).ceil() as usize;
+    let (dx, dy) = ((size - (right - left + 1)) / 2, (size - (bottom - top + 1)) / 2);
+    let mut data = vec![0; size * size * 4];
+    for y in top..=bottom {
+        let (from, to) = ((y * wide + left) * 4, ((y - top + dy) * size + dx) * 4);
+        let long = (right - left + 1) * 4;
+        data[to..to + long].copy_from_slice(&picture.data[from..from + long]);
+    }
+    Some(Pixels { data, width: size as u32, height: size as u32 })
+}
+
 /// The icon of a program, a shortcut or a Store app.
 pub fn icon(open: &str) -> Option<Pixels> {
+    if let Some(plain) = open.strip_prefix("shell:AppsFolder\\").filter(|id| id.contains('!')).and_then(plain) {
+        return Some(plain);
+    }
     let item: IShellItemImageFactory = unsafe { SHCreateItemFromParsingName(&HSTRING::from(open), None).ok()? };
     let big = picture(&item, 192)?;
     Some(if lost(&big) { picture(&item, 48).unwrap_or(big) } else { big })

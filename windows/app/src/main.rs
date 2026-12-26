@@ -8,6 +8,7 @@ mod city;
 mod config;
 mod door;
 mod files;
+mod launch;
 mod media;
 mod page;
 mod paint;
@@ -40,6 +41,8 @@ pub const SETTINGS: u32 = WM_APP + 2;
 pub const LOOK: u32 = WM_APP + 3;
 /// It has changed something about the phone.
 pub const PHONE: u32 = WM_APP + 4;
+/// The Windows key was pressed alone.
+pub const LAUNCH: u32 = WM_APP + 5;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Window {
@@ -95,6 +98,10 @@ pub struct Kavra {
     /// What somebody has dropped on the island.
     pub hole: Mutex<Option<files::Hole>>,
     pub shelf: Mutex<Vec<std::path::PathBuf>>,
+    /// Every app on this computer.
+    pub known: Mutex<Vec<config::Pin>>,
+    /// The names of the person's files, and when they were read.
+    pub names: Mutex<(Option<std::time::Instant>, Vec<(String, std::path::PathBuf)>)>,
     pub quotes: Mutex<Vec<kavra_core::market::Quote>>,
     /// A newer version that waits for an answer.
     pub offer: Mutex<Option<update::Offer>>,
@@ -174,6 +181,7 @@ fn main() {
     phone::start();
     door::start();
     files::load();
+    launch::start();
     if let Err(trouble) = bar::run() {
         note(&format!("the bar: {trouble}"));
     }

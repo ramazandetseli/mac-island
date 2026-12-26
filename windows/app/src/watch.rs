@@ -211,6 +211,20 @@ fn icon(key: &str, open: &str) -> Option<Arc<crate::paint::Pixels>> {
     icon
 }
 
+/// Reads these icons in the background, for the search.
+pub fn want(all: Vec<(String, String)>) {
+    let all: Vec<_> = all.into_iter().filter(|(key, _)| !lock(&KAVRA.icons).contains_key(key)).collect();
+    if !all.is_empty() {
+        std::thread::spawn(move || {
+            shell::com();
+            for (key, open) in all {
+                icon(&key, &open);
+            }
+            news();
+        });
+    }
+}
+
 fn facts() {
     shell::com();
     let mut reader = Reader::new(home(), &std::env::temp_dir().to_string_lossy());
@@ -219,6 +233,8 @@ fn facts() {
         if looked.is_none_or(|time| time.elapsed() > Duration::from_secs(3600)) {
             looked = Some(Instant::now());
             let installed = shell::installed();
+            *lock(&KAVRA.known) = installed.clone();
+            news();
             for tool in Tool::ALL {
                 let name = tool.title().to_lowercase();
                 if let Some(mark) = installed.iter().find(|app| app.name.to_lowercase() == name).and_then(|found| icon(&found.key, &found.open)) {

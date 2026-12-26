@@ -48,6 +48,7 @@ const photo = name => hand("photo", 0, 0, join(out, name))
 const patient = find => { for (let left = 100; left; left--) { const found = find(); if (found) return found; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50) } throw Error("not there: " + find) }
 const item = key => patient(() => state().items?.find(item => item.key === key || item.key.includes(key)))
 const spot = (where, name) => patient(() => state()[where]?.find(spot => spot.name.includes(name)))
+const spot2 = name => patient(() => state().find?.spots.find(spot => spot.name === name))
 process.on("uncaughtException", trouble => { say(false, "the check stopped: " + trouble.stack); process.exit(1) })
 const press = async ([x, y], what = "click") => { hand("move", x, y); await nap(150); hand(what); await nap(300) }
 if (!await is(now => now.apps?.length > 1 && now.apps.some(app => app.key.includes("notepad") && app.windows), "the bar starts and finds the open windows", 40000)) {
@@ -119,6 +120,17 @@ await nap(1500); hand("move", 300, 200); hand("click"); await is(now => now.rise
 await press(item("notepad").at, "right"); await is(now => now.menu?.length > 3, "a right click opens the menu"); hand("move", ...spot("menu", "Keep").at); await nap(300); photo("6-menu.png")
 hand("move", 300, 200); hand("click"); await is(now => !now.menu, "and a click elsewhere closes it")
 
+// Kavra's own search
+hand("move", 300, 200); await is(now => now.grow === 0, "the bar rests")
+await press(item("start").at); await is(now => now.find && now.find.spots.filter(spot => spot.name.startsWith("found")).length > 5, "the start button opens Kavra's search"); await nap(1500); photo("6-search.png"); say(hand("front") === "Kavra Bar", "and it has the keyboard: " + hand("front"))
+hand("type", 0, 0, "note"); await is(now => now.find?.text === "note" && now.find.spots[0].name.includes("Notepad"), "typing finds an app"); await nap(500); photo("6-found.png")
+hand("type", 0, 0, "{BACKSPACE 4}12{MULTIPLY}4,5"); await is(now => now.find?.spots[0].name === "found 54", "and works out a sum"); await nap(300); photo("6-sum.png")
+hand("type", 0, 0, "{ESC}"); await is(now => now.find?.text === "", "escape clears it"); hand("type", 0, 0, "sheet"); await is(now => now.find?.spots.length > 5, "files are looked for"); say(true, "found: " + state().find.spots.map(spot => spot.name).slice(0, 7).join(" | "))
+hand("type", 0, 0, "{ESC}"); hand("type", 0, 0, "{ESC}"); await is(now => !now.find, "and escape closes it"); say(hand("front") !== "Kavra Bar", "the window before is in front again: " + hand("front"))
+hand("key", 0x5B); await is(now => now.find, "the Windows key opens it too"); await nap(600); hand("type", 0, 0, "paint{ENTER}"); await is(now => !now.find, "enter closes it"); await until(() => hand("windows").includes("Paint") || state().apps.some(app => app.windows && /paint/i.test(app.name)), "and opens the app"); photo("6-paint.png")
+for (const window of ["Untitled - Paint"]) hand("close", 0, 0, window); await nap(1500)
+await press(item("start").at); await is(now => now.find, "open once more"); await press(spot2("off").at); await is(now => now.find, "shutting down asks first"); await nap(400); photo("6-off.png"); hand("move", 300, 200); hand("click"); await is(now => !now.find, "a click elsewhere closes it")
+await press(item("desk").at); await nap(1200); photo("6-desktop.png"); await press(item("desk").at); await nap(800); say(true, "the line at the right end shows the desktop")
 await press(item("clock").at, "right"); await is(now => now.menu, "the clock has a menu"); await press(spot("menu", "Bar settings").at)
 let browser; await until(async () => browser = await chromium.connectOverCDP("http://127.0.0.1:9333"), "the settings start", 40000)
 const page = await until(() => browser.contexts()[0].pages().find(page => page.url().includes("settings.html")), "the settings open")
@@ -151,6 +163,7 @@ const keys = () => state().apps.filter(app => app.pinned).map(app => app.key), f
 if (first.length > 1) {
   const [a, b] = [item(first[0]).at, item(first[1]).at]
   hand("drag", b[0], b[1], `${a[0]},${a[1]}`); await until(() => keys()[0] === first[1], "an icon can be dragged to another place"); await nap(800)
+  hand("move", 300, 200); await is(now => now.grow === 0, "the icons rest"); await nap(400)
   const last = keys().at(-1), from = item(last).at; hand("drag", from[0], from[1], `${from[0]},${from[1] - 400}`); await until(() => !keys().includes(last), "and out of the bar")
 } else say(true, `only ${first.length} pinned app, so nothing to drag`)
 

@@ -1,8 +1,9 @@
 //! The bar itself: one window that is only as big as what it shows, drawn only when something changes.
 use crate::config::{folder, home, note, Pin, Settings};
+use crate::launch::Launch;
 use crate::paint::{font, Area, Colour, Font, Ink, Paint, Pixels, Side, Step, AMBER, DIM, EMBER, ICE, LIGHT};
 use crate::words::{self, l};
-use crate::{city, lock, media, news, phone, files, shell, taskbar, update, watch, App, Facts, Stage, Window, KAVRA, LOOK, NEWS, PHONE, SETTINGS};
+use crate::{city, lock, media, news, phone, files, shell, taskbar, update, watch, App, Facts, Stage, Window, KAVRA, LAUNCH, LOOK, NEWS, PHONE, SETTINGS};
 use kavra_core::choices::Target;
 use kavra_core::door::{Answer, Ask};
 use kavra_core::market::Quote;
@@ -44,6 +45,11 @@ enum Event {
     Middle,
     /// The wheel: lines up or down.
     Wheel(i32),
+    Letter(char),
+    Key(u16),
+    /// The keyboard went to another window.
+    Blur,
+    Launch,
     Tick(usize),
     News,
     Settings,
@@ -91,6 +97,13 @@ unsafe extern "system" fn hear(window: HWND, message: u32, first: WPARAM, second
             Event::Drop(paths, (spot.x, spot.y))
         }
         WM_CLOSE => Event::Quit,
+        WM_CHAR => match char::from_u32(first.0 as u32) {
+            Some(letter) => Event::Letter(letter),
+            None => return LRESULT(0),
+        },
+        WM_KEYDOWN => Event::Key(first.0 as u16),
+        WM_KILLFOCUS => Event::Blur,
+        LAUNCH => Event::Launch,
         WM_ENDSESSION if first.0 != 0 => {
             taskbar::restore();
             return LRESULT(0);
@@ -154,6 +167,16 @@ pub enum Act {
     /// Opens a file or a folder.
     Open(PathBuf),
     Show(PathBuf),
+    /// Kavra's own search.
+    Find,
+    Run(Pin),
+    Web(String),
+    /// A page of the Windows settings, or a tool.
+    Start(String),
+    Copy(String),
+    Power(&'static str),
+    /// The search page of the settings.
+    Customize,
     /// Files on the shelf, that can be carried away.
     Shelf(Vec<PathBuf>),
     Clear,
@@ -194,6 +217,8 @@ enum Under {
     App(String),
     Island,
     Clock,
+    Desk,
+    Launch(Option<usize>),
     Row(usize),
     Panel(Option<usize>),
 }
@@ -213,6 +238,7 @@ pub struct Bar {
     notice: Option<String>,
     pub door: Door,
     pub hole: Option<files::Hole>,
+    pub launch: Option<Launch>,
     pub shelf: Vec<PathBuf>,
     pub quotes: Vec<Quote>,
     /// The files on the shelf under the pressed mouse.
@@ -248,7 +274,7 @@ pub struct Bar {
     shown: bool,
     last: Instant,
     busy: bool,
-    dirty: bool,
+    pub dirty: bool,
     origin: (f32, f32),
 }
 
@@ -302,6 +328,7 @@ pub fn run() -> Result<()> {
                 if message.message == WM_QUIT {
                     return Ok(());
                 }
+                let _ = TranslateMessage(&message);
                 DispatchMessageW(&message);
             }
             while let Some(event) = EVENTS.with_borrow_mut(|events| events.pop_front()) {
@@ -321,7 +348,7 @@ pub fn run() -> Result<()> {
 }
 
 /// Work that asks Windows for something can take a while, so it runs beside the bar.
-fn aside(work: impl FnOnce() + Send + 'static) {
+pub fn aside(work: impl FnOnce() + Send + 'static) {
     std::thread::spawn(move || {
         shell::com();
         work();
@@ -346,6 +373,7 @@ impl Bar {
             notice: None,
             door: Door::default(),
             hole: None,
+            launch: None,
             shelf: vec![],
             quotes: vec![],
             carried: None,
@@ -387,24 +415,24 @@ impl Bar {
         Ok(bar)
     }
 
-    fn wide(&self) -> f32 {
+    pub fn wide(&self) -> f32 {
         (self.stage.screen.right - self.stage.screen.left) as f32 / self.stage.scale
     }
 
-    fn floor(&self) -> f32 {
+    pub fn floor(&self) -> f32 {
         (self.stage.floor - self.stage.screen.top) as f32 / self.stage.scale
     }
 
     /// The space under the bar.
-    fn edge(&self) -> f32 {
+    pub fn edge(&self) -> f32 {
         if self.stage.small.is_some() { 0.0 } else { 8.0 }
     }
 
-    fn tall(&self) -> f32 {
+    pub fn tall(&self) -> f32 {
         self.stage.small.map_or(self.icon + 18.0, |(_, tall)| tall as f32 / self.stage.scale)
     }
 
-    fn wake(&mut self) {
+    pub fn wake(&mut self) {
         if !self.busy {
             self.busy = true;
             self.last = Instant::now();
@@ -466,6 +494,7 @@ impl Bar {
                 start: whole && self.settings.start,
                 island: (!whole || self.settings.island).then_some(self.widths.0),
                 clock: (whole && self.settings.clock).then_some(self.widths.1),
+                desk: whole && self.settings.desk,
             };
             self.row = Row::new(if whole { self.apps.len() } else { 0 }, &shape);
             if !whole {
@@ -494,7 +523,7 @@ impl Bar {
     }
 
     /// The left end and the width of a thing on the bar, as it is now.
-    fn place(&self, kind: Kind) -> Option<(f32, f32)> {
+    pub fn place(&self, kind: Kind) -> Option<(f32, f32)> {
         let item = self.row.items.iter().find(|item| item.kind == kind)?;
         let lens = self.lens();
         let (from, to) = (self.left + lens.place(&self.row, item.from), self.left + lens.place(&self.row, item.to));
@@ -527,6 +556,9 @@ impl Bar {
     }
 
     fn under(&self, x: f32, y: f32) -> Under {
+        if let Some(launch) = self.launch.as_ref().filter(|_| self.launch_area().holds(x, y)) {
+            return Under::Launch(launch.spots.iter().position(|spot| spot.area.holds(x, y)));
+        }
         if let Some(menu) = self.menu.as_ref().filter(|menu| menu.area.holds(x, y)) {
             return menu.spots.iter().position(|spot| spot.area.holds(x, y)).map_or(Under::Nothing, Under::Row);
         }
@@ -551,6 +583,7 @@ impl Bar {
                 Kind::App(at) => self.apps.get(at).map_or(Under::Bar, |app| Under::App(app.key.clone())),
                 Kind::Island => Under::Island,
                 Kind::Clock => Under::Clock,
+                Kind::Desk => Under::Desk,
                 Kind::Line => Under::Bar,
             };
         }
@@ -586,6 +619,10 @@ impl Bar {
                     self.dirty = true;
                 }
             }
+            Event::Letter(letter) => self.letter(letter),
+            Event::Key(key) => self.key(key),
+            Event::Blur => self.blur(),
+            Event::Launch => self.show_launch(),
             Event::Tick(CLOCK) => self.tick_clock(),
             Event::Tick(LOW) => self.look_low(),
             Event::Tick(OUTSIDE) => self.outside(),
@@ -640,7 +677,7 @@ impl Bar {
     }
 
     /// Takes over what the threads and the settings window have found.
-    fn refresh(&mut self) {
+    pub fn refresh(&mut self) {
         if self.held.as_ref().is_some_and(|held| held.moving) {
             return;
         }
@@ -657,6 +694,7 @@ impl Bar {
         }
         self.quotes = lock(&KAVRA.quotes).clone();
         self.shelf = lock(&KAVRA.shelf).clone();
+        self.renew_launch();
         let hole = lock(&KAVRA.hole).clone();
         if hole != self.hole && (hole.is_some() || self.panel_open) {
             // Whoever closed it while it was working wants to see what came of it.
@@ -763,9 +801,9 @@ impl Bar {
         crate::door::say(&ask, &answer);
     }
 
-    fn decide(&mut self) {
+    pub fn decide(&mut self) {
         let full = KAVRA.full.load(Relaxed);
-        let hide = self.wanted() && !self.near && self.mouse.is_none() && !self.panel_open && self.menu.is_none() && self.held.is_none() && (full || !self.settings.welcome);
+        let hide = self.wanted() && !self.near && self.mouse.is_none() && !self.panel_open && self.launch.is_none() && self.menu.is_none() && self.held.is_none() && (full || !self.settings.welcome);
         if !hide {
             self.leaving = false;
             if self.down.goal > 0.0 {
@@ -834,15 +872,15 @@ impl Bar {
         }
         let under = self.under(x, y);
         let pointed = match under {
-            Under::Row(at) | Under::Panel(Some(at)) => Some(at),
+            Under::Row(at) | Under::Panel(Some(at)) | Under::Launch(Some(at)) => Some(at),
             _ => None,
         };
         if pointed != self.pointed {
             self.pointed = pointed;
             self.dirty = true;
         }
-        let on = matches!(under, Under::Bar | Under::Start | Under::App(_) | Under::Island | Under::Clock);
-        if !on || self.panel_open || self.menu.is_some() {
+        let on = matches!(under, Under::Bar | Under::Start | Under::App(_) | Under::Island | Under::Clock | Under::Desk);
+        if !on || self.panel_open || self.menu.is_some() || self.launch.is_some() {
             if self.grow.goal > 0.0 || self.named.is_some() {
                 self.grow.goal = 0.0;
                 self.named = None;
@@ -867,6 +905,14 @@ impl Bar {
         let under = self.under(x, y);
         if !matches!(under, Under::Row(_)) {
             self.menu = None;
+        }
+        if self.launch.is_some() && !matches!(under, Under::Launch(_)) {
+            self.close_launch(under == Under::Start);
+            if under == Under::Start {
+                // This click only closes it.
+                self.pressed = None;
+                return;
+            }
         }
         if !matches!(under, Under::Panel(_) | Under::Island) && !self.settings.welcome {
             self.open_panel(false);
@@ -941,7 +987,14 @@ impl Bar {
             return;
         }
         match under {
+            Under::Start if self.settings.launcher => self.show_launch(),
             Under::Start => self.act(Act::Press("start")),
+            Under::Desk => self.act(Act::Press("desktop")),
+            Under::Launch(Some(at)) => {
+                if let Some(act) = self.launch.as_ref().and_then(|launch| launch.spots.get(at)).and_then(|spot| spot.act.clone()) {
+                    self.pick(act);
+                }
+            }
             Under::Clock => self.act(Act::Press("news")),
             Under::Island => {
                 self.menu = None;
@@ -1013,7 +1066,7 @@ impl Bar {
         };
         let mode = Some(if self.settings.taskbar { (l("Go back to the Windows taskbar", "Windows çubuğuna dön").into(), Act::Mode(false)) } else { (l("Use the Kavra bar", "Kavra barına geç").into(), Act::Mode(true)) });
         if self.stage.small.is_some() || kind == Kind::Island {
-            let mut all = vec![mode, None];
+            let mut all = vec![Some((l("Search", "Ara").into(), Act::Find)), mode, None];
             if crate::door::has_claude() {
                 all.push(Some((l("Answer Claude Code from here", "Claude Code'a buradan cevap ver").into(), Act::Flip("door"))));
             }
@@ -1070,7 +1123,7 @@ impl Bar {
         self.wake();
     }
 
-    fn open_panel(&mut self, on: bool) {
+    pub fn open_panel(&mut self, on: bool) {
         if on == self.panel_open {
             return;
         }
@@ -1103,7 +1156,7 @@ impl Bar {
 
     // ---- a click anywhere else closes what is open
 
-    fn watch_outside(&self) {
+    pub fn watch_outside(&self) {
         unsafe {
             GetAsyncKeyState(VK_LBUTTON.0.into());
             GetAsyncKeyState(VK_RBUTTON.0.into());
@@ -1112,12 +1165,13 @@ impl Bar {
     }
 
     fn outside(&mut self) {
-        if !self.panel_open && self.menu.is_none() {
+        if !self.panel_open && self.menu.is_none() && self.launch.is_none() {
             return self.stop(OUTSIDE);
         }
         let pressed = unsafe { [VK_LBUTTON, VK_RBUTTON].iter().fold(false, |all, key| GetAsyncKeyState(key.0.into()) != 0 || all) };
         if pressed && unsafe { WindowFromPoint(self.cursor().0) } != self.window {
             self.menu = None;
+            self.close_launch(false);
             if !self.settings.welcome {
                 self.open_panel(false);
             }
@@ -1126,7 +1180,31 @@ impl Bar {
         }
     }
 
-    fn act(&mut self, act: Act) {
+    pub fn close_all(&mut self) {
+        self.menu = None;
+        self.open_panel(false);
+        self.pointed = None;
+        self.named = None;
+        self.grow.goal = 0.0;
+    }
+
+    pub fn window(&self) -> HWND {
+        self.window
+    }
+
+    pub fn icon_of(&self, key: &str) -> Option<Arc<Pixels>> {
+        self.icons.get(key).cloned().flatten()
+    }
+
+    /// A hidden bar has to be there before it can take the keyboard.
+    pub fn show_now(&mut self) {
+        self.decide();
+        self.down.jump();
+        self.dirty = true;
+        self.frame();
+    }
+
+    pub fn act(&mut self, act: Act) {
         match act {
             Act::Launch(key) => {
                 let Some(app) = self.apps.iter().find(|app| app.key == key).cloned() else { return };
@@ -1191,6 +1269,9 @@ impl Bar {
                     news();
                 });
             }
+            Act::Find => self.show_launch(),
+            Act::Customize => settings_window(Some("search")),
+            Act::Run(_) | Act::Web(_) | Act::Start(_) | Act::Copy(_) | Act::Power(_) => self.launched(act),
             Act::Make(target) => files::make(target),
             Act::Keep => {
                 if let Some(hole) = self.hole.take() {
@@ -1309,7 +1390,7 @@ impl Bar {
         ((self.tall() - 10.0) / 2.0).min(self.settings.round as f32 * 0.62)
     }
 
-    fn frame(&mut self) {
+    pub fn frame(&mut self) {
         let now = Instant::now();
         let time = (now - self.last).as_secs_f32().min(0.05);
         self.last = now;
@@ -1361,6 +1442,9 @@ impl Bar {
         if let Some(menu) = &self.menu {
             scene = scene.with(menu.area.grown(18.0));
         }
+        if self.launch.is_some() {
+            scene = scene.with(self.launch_area().grown(20.0));
+        }
         if self.hop.is_some() {
             scene = scene.with(Area::new(from, bar.y - self.icon * 0.4, 1.0, 1.0));
         }
@@ -1395,6 +1479,7 @@ impl Bar {
             self.paint.text(&text, Area::new(area.x + 10.0, area.y, area.w - 19.0, area.h), font(12.0, 500), LIGHT);
         }
         self.draw_menu();
+        self.draw_launch();
         self.paint.end()?;
         let at = POINT { x: self.stage.screen.left + (left * scale).round() as i32, y: self.stage.screen.top + (top * scale).round() as i32 };
         self.origin = (left, top);
@@ -1422,6 +1507,11 @@ impl Bar {
             let Some((x, wide)) = self.place(item.kind) else { continue };
             match item.kind {
                 Kind::Line => self.paint.fill(Area::new(x, ground - 11.0 - self.icon, 1.0, self.icon), 0.0, look.faint.solid(0.28)),
+                Kind::Desk => {
+                    let on = self.mouse.is_some_and(|(mouse, _)| mouse > x - 4.0) && self.grow.goal > 0.0;
+                    let tall = self.icon * if on { 1.0 } else { 0.6 };
+                    self.paint.fill(Area::new(x + 3.0, ground - self.tall() / 2.0 - tall / 2.0, 2.0, tall), 1.0, if on { look.ink } else { look.faint.solid(0.55) });
+                }
                 Kind::Start => {
                     let area = Area::new(x, ground - 11.0 - wide, wide, wide);
                     self.draw_dots(area, look.ink);
@@ -1640,7 +1730,7 @@ impl Bar {
         let state = serde_json::json!({
             "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
             "name": self.named.is_some(), "menu": self.menu.as_ref().map(|menu| spots(&menu.spots)), "panel": spots(&self.spots), "pill": self.pill.iter().map(|(tool, text, _)| format!("{tool} {text}")).collect::<Vec<_>>(),
-            "said": self.said, "ask": self.door.asks.first().map(|ask| &ask.detail), "sure": self.door.sure, "hole": self.hole.as_ref().map(|hole| serde_json::json!({ "working": hole.working, "made": hole.made, "trouble": hole.trouble })), "shelf": self.shelf, "quotes": self.quotes.iter().map(|quote| format!("{} {}", quote.name, quote.price)).collect::<Vec<_>>(), "page": self.door.page, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
+            "said": self.said, "ask": self.door.asks.first().map(|ask| &ask.detail), "sure": self.door.sure, "find": self.launch.as_ref().map(|launch| serde_json::json!({ "text": launch.text, "picked": launch.picked, "spots": spots(&launch.spots) })), "hole": self.hole.as_ref().map(|hole| serde_json::json!({ "working": hole.working, "made": hole.made, "trouble": hole.trouble })), "shelf": self.shelf, "quotes": self.quotes.iter().map(|quote| format!("{} {}", quote.name, quote.price)).collect::<Vec<_>>(), "page": self.door.page, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
             "apps": self.apps.iter().map(|app| serde_json::json!({ "key": app.key, "name": app.name, "pinned": app.pinned, "windows": app.windows.len(), "icon": self.icons.get(&app.key).is_some_and(|icon| icon.is_some()) })).collect::<Vec<_>>(),
             "around": self.menu.as_ref().map(|menu| format!("{:?}", menu.kind)), "origin": self.origin,
         });

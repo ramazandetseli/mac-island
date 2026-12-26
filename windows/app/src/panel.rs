@@ -15,7 +15,7 @@ pub const WIDE: f32 = 610.0;
 const HINT: Colour = Colour(0xb8c2d4, 1.0);
 
 /// Small signs, drawn in a square of 24.
-fn sign(paint: &Paint, name: &str, area: Area, colour: Colour) {
+pub fn sign(paint: &Paint, name: &str, area: Area, colour: Colour) {
     let unit = 18.0 / 24.0;
     let (left, top) = (area.x + area.w / 2.0 - 9.0, area.y + area.h / 2.0 - 9.0);
     let at = |x: f32, y: f32| (left + x * unit, top + y * unit);
@@ -28,6 +28,12 @@ fn sign(paint: &Paint, name: &str, area: Area, colour: Colour) {
         "share" => lines(&[(12.0, 15.0, 12.0, 4.0), (8.0, 7.5, 12.0, 3.5), (12.0, 3.5, 16.0, 7.5), (8.0, 11.0, 5.0, 11.0), (5.0, 10.2, 5.0, 20.8), (5.0, 20.0, 19.0, 20.0), (19.0, 20.8, 19.0, 10.2), (19.0, 11.0, 16.0, 11.0)]),
         "gear" => lines(&[(4.0, 7.0, 13.0, 7.0), (17.0, 7.0, 20.0, 7.0), (4.0, 17.0, 7.0, 17.0), (11.0, 17.0, 20.0, 17.0), (15.0, 4.5, 15.0, 9.5), (9.0, 14.5, 9.0, 19.5)]),
         "pause" => lines(&[(8.5, 5.5, 8.5, 18.5), (15.5, 5.5, 15.5, 18.5)]),
+        "find" => {
+            let round: Vec<(f32, f32)> = (0..=16).map(|step| (step as f32 / 16.0 * std::f32::consts::TAU).sin_cos()).map(|(sin, cos)| (10.5 + 6.0 * cos, 10.5 + 6.0 * sin)).collect();
+            round.windows(2).for_each(|two| paint.line(at(two[0].0, two[0].1), at(two[1].0, two[1].1), 1.5, colour));
+            lines(&[(15.0, 15.0, 20.0, 20.0)]);
+        }
+        "folder" => lines(&[(4.0, 6.0, 9.5, 6.0), (9.5, 6.0, 11.5, 8.0), (11.5, 8.0, 20.0, 8.0), (20.0, 7.3, 20.0, 18.7), (20.0, 18.0, 4.0, 18.0), (4.0, 18.7, 4.0, 5.3)]),
         "play" => arrow((8.0, 5.5), (18.5, 12.0), (8.0, 18.5)),
         "next" => {
             arrow((6.0, 6.0), (14.0, 12.0), (6.0, 18.0));

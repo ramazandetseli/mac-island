@@ -7,7 +7,7 @@ function save(change) {
   pending = { ...change }
   setTimeout(() => { invoke("save", { change: pending }); pending = null }, 30)
 }
-const tabs = { features: L("Features", "Özellikler"), look: L("Appearance", "Görünüm"), act: L("Behaviour", "Davranış"), apps: L("Apps", "Uygulamalar"), phone: L("Phone", "Telefon"), kavra: "Kavra" }
+const tabs = { features: L("Features", "Özellikler"), look: L("Appearance", "Görünüm"), act: L("Behaviour", "Davranış"), apps: L("Apps", "Uygulamalar"), search: L("Search", "Arama"), phone: L("Phone", "Telefon"), kavra: "Kavra" }
 
 const row = (title, control, note) => make("div", { class: "row" }, make("strong", {}, title), control, note && make("small", {}, note))
 function slide(title, name, low, high, step, show, note) {
@@ -29,7 +29,7 @@ function pick(title, name, options, note) {
 // What only the Kavra bar has.
 const bar = () => [
     pick(L("Hide the bar", "Barı gizle"), "hide", { never: L("Never", "Hiç"), covered: L("Under windows", "Pencere altında"), always: L("Always", "Her zaman") }, L("A hidden bar comes back when the mouse touches the bottom of the screen. If it never hides, windows leave room for it.", "Gizli bar, fareyi ekranın en altına değdirince gelir. Hiç gizlenmezse pencereler ona yer bırakır.")),
-    flip(L("Start button", "Başlat düğmesi"), "start"), flip(L("Clock", "Saat"), "clock"), flip(L("Names above the icons", "İkonların üstünde ad"), "names"),
+    flip(L("Start button", "Başlat düğmesi"), "start"), flip(L("Clock", "Saat"), "clock"), flip(L("Line that shows the desktop", "Masaüstünü gösteren çizgi"), "desk", L("At the right end of the bar. A second click brings the windows back.", "Barın en sağında. İkinci tıklama pencereleri geri getirir.")), flip(L("Names above the icons", "İkonların üstünde ad"), "names"),
 ]
 
 function door() {
@@ -95,6 +95,12 @@ const pages = {
     search.oninput = show; if (!found) invoke("all_apps").then(all => { found = all; show() }); show()
     return [make("h1", {}, tabs.apps), make("p", {}, L("Pick what stays on the bar. To change the order, drag the icons on the bar.", "Barda hangileri dursun, seç. Sırayı değiştirmek için barda sürükle.")), search, list]
   },
+  search: () => [make("h1", {}, tabs.search), make("p", {}, L("Kavra's own Start. Type a few letters and press Enter: an app, a project, a file, a Windows setting, a sum or a web search.", "Kavra'nın kendi Başlat'ı. Birkaç harf yaz, Enter'a bas: uygulama, proje, dosya, Windows ayarı, hesap ya da internet araması.")),
+    flip(L("Use Kavra's search", "Kavra'nın aramasını kullan"), "launcher", L("The start button on the Kavra bar opens it. Turned off, the button opens the Windows menu.", "Kavra barındaki başlat düğmesi bunu açar. Kapatırsan düğme Windows'un menüsünü açar.")),
+    flip(L("The Windows key opens it too", "Windows tuşu da bunu açsın"), "winkey", L("Only the key alone, and only with the Kavra bar. Shortcuts such as Windows and D stay as they are.", "Sadece tuşa tek başına basınca ve Kavra barı açıkken. Windows ve D gibi kısayollar aynı kalır.")),
+    pick(L("Search the web with", "İnternette ara"), "engine", { google: "Google", duck: "DuckDuckGo", yandex: "Yandex", bing: "Bing" }),
+    flip(L("Find my projects", "Projelerimi bul"), "find_projects", L("The folders you last used with an AI tool.", "Yapay zeka araçlarıyla en son çalıştığın klasörler.")),
+    flip(L("Find my files", "Dosyalarımı bul"), "find_files", L("By name, in Desktop, Documents and Downloads. The names stay in Kavra's memory and go nowhere.", "Masaüstü, Belgeler ve İndirilenler'de ada göre. İsimler Kavra'nın belleğinde kalır, hiçbir yere gitmez."))],
   phone() {
     const button = (text, act, strong) => make("button", { class: strong ? "strong" : "soft", onclick: act }, text)
     if (phone?.connected) {

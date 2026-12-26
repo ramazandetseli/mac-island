@@ -25,6 +25,15 @@ pub struct Settings {
     pub clock: bool,
     pub start: bool,
     pub island: bool,
+    /// A line at the right end that shows the desktop.
+    pub desk: bool,
+    /// The start button opens Kavra's own search.
+    pub launcher: bool,
+    /// The Windows key does too.
+    pub winkey: bool,
+    pub find_projects: bool,
+    pub find_files: bool,
+    pub engine: String,
     pub limits: bool,
     /// The song on the panel, with its buttons.
     pub music: bool,
@@ -64,6 +73,12 @@ impl Default for Settings {
             clock: true,
             start: true,
             island: true,
+            desk: true,
+            launcher: true,
+            winkey: true,
+            find_projects: true,
+            find_files: true,
+            engine: "google".into(),
             limits: true,
             music: true,
             done: true,
