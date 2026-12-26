@@ -31,7 +31,7 @@ function run(words) {
 glide = lambda x, y, time=700, press=0: subprocess.run(["osascript", "-l", "JavaScript", str(mouse), *map(str, [int(x), int(y), time, press])], check=False)
 wall = pathlib.Path("wall.png").resolve(); subprocess.run(["osascript", "-e", f'tell application "System Events" to tell every desktop to set picture to "{wall}"'], check=False)
 subprocess.run(["defaults", "write", "com.apple.dock", "autohide", "-bool", "true"]); subprocess.run(["killall", "Dock"]); time.sleep(3)
-for key in ["season", "updates", "counted"]: subprocess.run(["defaults", "write", "com.ramazan.kavra", key, "-bool", "false"])
+for key in ["season", "updates", "count"]: subprocess.run(["defaults", "write", "com.ramazan.kavra", key, "-bool", "false"])
 print(subprocess.run("brew install displayplacer >/dev/null 2>&1; displayplacer list | head -60", shell=True, capture_output=True, text=True).stdout)
 for mode in ["1440x900", "1470x956", "1280x800", "1680x1050", "1280x720"]:
     done = subprocess.run(f"id=$(displayplacer list | awk '/Persistent screen id/{{print $4; exit}}'); displayplacer \"id:$id res:{mode} scaling:on\" || displayplacer \"id:$id res:{mode} scaling:off\"", shell=True, capture_output=True, text=True); print(mode, done.returncode, done.stdout[-200:], done.stderr[-200:])

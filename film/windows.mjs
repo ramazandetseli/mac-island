@@ -95,7 +95,7 @@ if (link) {
     await nap(1200); const island = item("island").at; let at = await place(island[0] / wide, island[1] / high); console.log("tap", at); await page.touchscreen.tap(...at); await nap(2600)
     at = await place(.5, .25); await page.touchscreen.tap(...at); await nap(1000); await page.locator("#board").click(); await nap(1200)
     for (const letter of say("Written from my phone", "Telefonumdan yazdım")) { await page.locator("#text").press(letter === " " ? "Space" : letter).catch(() => {}); await nap(30) }
-    await nap(500); await page.getByText(say("Type", "Yaz"), { exact: true }).click(); await nap(2600)
+    await nap(500); await page.locator("#put").click(); await nap(2600)
   } catch (trouble) { console.log("::warning::live: " + trouble.stack) }
   on = false; await shooting; await browser.close()
 }
