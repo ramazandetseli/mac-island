@@ -4,9 +4,6 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::thread::park_timeout;
 use std::time::Duration;
 use windows::Networking::Connectivity::NetworkInformation;
-use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
-use windows::Win32::Media::Audio::{eMultimedia, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
-use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Tray {
@@ -28,8 +25,7 @@ fn net() -> Option<u8> {
 
 fn sound() -> Option<u8> {
     unsafe {
-        let all: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
-        let volume: IAudioEndpointVolume = all.GetDefaultAudioEndpoint(eRender, eMultimedia).ok()?.Activate(CLSCTX_ALL, None).ok()?;
+        let volume = crate::sound::speaker().ok()?;
         if volume.GetMute().ok()?.as_bool() {
             return Some(0);
         }

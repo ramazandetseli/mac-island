@@ -14,11 +14,12 @@ impl Release {
     pub fn read(text: &str, turkish: bool) -> Option<Release> {
         let raw: Value = serde_json::from_str(text).ok()?;
         let asset = raw["assets"].as_array()?.iter().find(|asset| asset["name"] == "Kavra-windows.exe")?;
-        let digest = asset["digest"].as_str()?.strip_prefix("sha256:").filter(|digest| digest.len() == 64)?;
+        let digest = asset["digest"].as_str()?.strip_prefix("sha256:").filter(|digest| digest.len() == 64 && digest.chars().all(|one| one.is_ascii_hexdigit()))?;
+        let link = asset["browser_download_url"].as_str().filter(|link| link.starts_with("https://") || link.starts_with("http://127.0.0.1:"))?;
         Some(Release {
             version: raw["tag_name"].as_str()?.trim_start_matches('v').into(),
             news: news(raw["body"].as_str().unwrap_or(""), turkish),
-            link: asset["browser_download_url"].as_str()?.into(),
+            link: link.into(),
             digest: digest.to_lowercase(),
             size: asset["size"].as_u64().unwrap_or(0),
         })
@@ -57,5 +58,6 @@ mod tests {
         assert!(english.newer("1.9.9") && !english.newer("1.10.0") && !english.newer("2.0.0") && !english.newer("odd"));
         assert!(Release::read("{}", false).is_none());
         assert!(Release::read(&text.replace("sha256:", ""), false).is_none());
+        assert!(Release::read(&text.replace("sha256:AAAA", "sha256:..\\\\"), false).is_none() && Release::read(&text.replace("https://x/y", "-o x"), false).is_none());
     }
 }

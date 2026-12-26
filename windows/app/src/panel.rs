@@ -194,7 +194,7 @@ impl Bar {
             }
             let today = row.today.fresh();
             // Whoever only chats has used something too, and not nothing.
-            let share = if row.tool == "claude" && today == 0 { crate::lock(&crate::KAVRA.share).today(chrono::Local::now()).min(100) as u8 } else { 0 };
+            let share = if row.tool == "claude" && today == 0 { words::five() } else { 0 };
             let some = |tokens: u64| if tokens > 0 { words::short(tokens) } else { "–".into() };
             self.paint.text(&row.title, Area::new(table, place.y, 90.0, 23.0), font(13.0, 500), if row.week > 0 { LIGHT } else { DIM });
             let cells = [if share > 0 { (words::percent(share), ICE) } else { (some(today), if today > 0 { LIGHT } else { DIM }) }, (some(row.week), DIM), (least.map_or("–".into(), words::percent), least.map_or(DIM, tint))];

@@ -193,7 +193,11 @@ extension Store: RemoteHost {
         try? FileManager.default.createDirectory(at: drops, withIntermediateDirectories: true)
         let base = (name as NSString).deletingPathExtension
         let url = Choices.free(drops, base.isEmpty ? name : base, (name as NSString).pathExtension) { FileManager.default.fileExists(atPath: $0.path) }
-        if (try? data.write(to: url)) != nil { keep([url], image: nil) }
+        guard (try? data.write(to: url)) != nil else { return }
+        // Tells macOS that it came from outside, so it asks before it runs a program.
+        let mark = Data("0081;\(String(Int(Date().timeIntervalSince1970), radix: 16));Kavra;".utf8)
+        _ = mark.withUnsafeBytes { setxattr(url.path, "com.apple.quarantine", $0.baseAddress, mark.count, 0, 0) }
+        keep([url], image: nil)
     }
 
     func transcribe(_ voice: Data, done: @escaping (String?, String?) -> Void) {

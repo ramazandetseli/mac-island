@@ -36,11 +36,14 @@ struct Share: Codable, Equatable {
     private var days: [Date: Int] = [:]
     private var used: Int?
     private var reset = Date.distantPast
+    /// The five hour limit moves soonest, so it shows that a chat was counted.
+    private var five: Left.Window?
 
     static func load() -> Share { UserDefaults.standard.data(forKey: "share").flatMap { try? JSONDecoder().decode(Share.self, from: $0) } ?? Share() }
     func save() { UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: "share") }
 
     mutating func read(_ left: Left, at date: Date = Date()) {
+        five = left.five
         guard let week = left.week else { return }
         let now = 100 - week.now(date), next = week.reset ?? .distantPast
         // The first reading says nothing about when that was used, and a new week starts from nothing.
@@ -60,8 +63,11 @@ struct Share: Codable, Equatable {
         return (0..<7).map { ago in Calendar.current.date(byAdding: .day, value: ago - 6, to: today).flatMap { days[$0] } ?? 0 }
     }
 
-    /// "today 6%, this week 31%, chats included"
-    var text: String? { used.map { L("today \(percent(today())), this week \(percent($0)) used, chats included", "sohbetler dahil bugün \(percent(today())), bu hafta \(percent($0)) gitti") } }
+    /// How much of the five hour limit is gone now.
+    func now(_ date: Date = Date()) -> Int { five.map { 100 - $0.now(date) } ?? 0 }
+
+    /// "5 hour limit 58% used, weekly 31%, chats included"
+    var text: String? { used.map { L("5 hour limit \(percent(now())) used, weekly \(percent($0)), chats included", "5 saatlik limit \(percent(now())), haftalık \(percent($0)) dolu, sohbetler dahil") } }
 }
 
 func percent(_ value: Int) -> String { L("\(value)%", "%\(value)") }

@@ -968,7 +968,7 @@ final class Remote {
             let process = Process()
             let pipe = Pipe()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-            process.arguments = ["-C", job.path, "diff", "--no-ext-diff", "--no-color", "--stat", "-p"]
+            process.arguments = ["-c", "core.fsmonitor=false", "-C", job.path, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--stat", "-p"]
             process.standardOutput = pipe
             process.standardError = FileHandle.nullDevice
             var text = ""

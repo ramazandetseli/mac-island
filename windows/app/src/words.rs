@@ -161,11 +161,18 @@ pub fn limits(left: &Left) -> String {
     [part(l("5 hours", "5 saat"), &left.five), part(l("Week", "Hafta"), &left.week)].into_iter().flatten().collect::<Vec<_>>().join("   ")
 }
 
+/// How much of Claude's five hour limit is gone. It moves soonest, so it shows that a chat was counted.
+pub fn five() -> u8 {
+    let left = crate::lock(&crate::KAVRA.claude).clone();
+    let window = left.and_then(|left| left.five);
+    window.filter(|window| window.renews.is_none_or(|time| time > Local::now().timestamp())).map_or(0, |window| 100 - window.left.min(100))
+}
+
 /// What Claude took, with the chats that leave no tokens here.
 pub fn share() -> Option<String> {
     let share = crate::lock(&crate::KAVRA.share).clone();
-    let (today, week) = (percent(share.today(Local::now()).min(100) as u8), percent(share.used()?));
-    Some(l(format!("Claude's limit with chats: {today} today, {week} this week"), format!("Claude limitin, sohbetler dahil: bugün {today}, bu hafta {week} gitti")))
+    let (now, week) = (percent(five()), percent(share.used()?));
+    Some(l(format!("Claude: 5 hour limit {now} used, weekly {week}, chats included"), format!("Claude: 5 saatlik limit {now}, haftalık {week} dolu, sohbetler dahil")))
 }
 
 pub fn title(snapshot: &Snapshot) -> String {

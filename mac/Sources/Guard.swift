@@ -1,5 +1,20 @@
 import Foundation
 
+/// Letters that nobody sees, or that turn a line around, could hide what a command really does. So they are named.
+func visible(_ text: String) -> String {
+    var shown = ""
+    for letter in text.replacingOccurrences(of: "\r\n", with: "\n").unicodeScalars {
+        let hides: Bool
+        switch letter.value {
+        case 9, 10: hides = false
+        case 0..<32, 127..<160, 0x200B...0x200F, 0x2028...0x202E, 0x2060...0x206F, 0xFEFF, 0xE0000...0xE007F: hides = true
+        default: hides = false
+        }
+        if hides { shown += String(format: "⟨%04X⟩", letter.value) } else { shown.unicodeScalars.append(letter) }
+    }
+    return shown
+}
+
 enum Guard {
     static let flag = "--guard"
 

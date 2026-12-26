@@ -305,7 +305,9 @@ fn run(saved: &Saved, id: u32, goal: &str) -> Result<(), String> {
     let job = lock(&DESK).jobs[&id].clone();
     let resume = job.session.as_ref().filter(|session| session.chars().all(|letter| letter.is_ascii_alphanumeric() || letter == '-')).map(|session| format!(" --resume {session}")).unwrap_or_default();
     let how = "The user reads your answer on a phone. End with a short plain-text summary in the language of the user. Never delete files or throw changes away. Name what should be deleted instead.";
-    let line = format!("/D /S /C \"claude -p --output-format stream-json --verbose --permission-mode acceptEdits --append-system-prompt \"{how}\" --settings \"{}\"{resume}\"", settings.display());
+    // Settings and servers that a project brings along could run commands without a question, so only the person's own count.
+    let claude = crate::shell::on_path("claude").ok_or_else(|| l("Claude Code could not be started. Is it installed and signed in?", "Claude Code başlatılamadı. Kurulu ve oturumu açık mı?").to_string())?;
+    let line = format!("/D /S /C \"\"{}\" -p --setting-sources user --strict-mcp-config --output-format stream-json --verbose --permission-mode acceptEdits --append-system-prompt \"{how}\" --settings \"{}\"{resume}\"", claude.display(), settings.display());
     let mut child = Command::new("cmd").raw_arg(line).current_dir(&job.path).env("KAVRA_JOB", "1").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(NO_WINDOW).spawn().map_err(wrong)?;
     change(id, |job| job.process = child.id());
     let watching = saved.clone();
@@ -386,7 +388,7 @@ pub fn stop_all() {
 }
 
 fn changes(job: &Job) -> String {
-    let git = Command::new("git").args(["-C", &job.path.to_string_lossy(), "diff", "--no-ext-diff", "--no-color", "--stat", "-p"]).creation_flags(NO_WINDOW).stderr(Stdio::null()).output();
+    let git = Command::new("git").args(["-c", "core.fsmonitor=false", "-C", &job.path.to_string_lossy(), "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--stat", "-p"]).creation_flags(NO_WINDOW).stderr(Stdio::null()).output();
     let text = git.map(|said| String::from_utf8_lossy(&said.stdout).into_owned()).unwrap_or_default();
     if !text.trim().is_empty() {
         return clip(&text, 3400);

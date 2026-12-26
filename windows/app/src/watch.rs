@@ -13,7 +13,7 @@ use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY};
 use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsIconic, IsZoomed, SetWindowPos, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
 
 static STIRRED: AtomicBool = AtomicBool::new(true);
 /// A window has a new title. Some programs change theirs many times a second, so this one waits.
@@ -93,7 +93,9 @@ fn filled(front: HWND, screen: RECT) -> bool {
         return false;
     }
     let mut place = RECT::default();
-    unsafe {
+    // A normal window that is as big as it can be reaches a little over the edges. A game or a film ends exactly there.
+    let big = unsafe { IsZoomed(front).as_bool() && GetWindowRect(front, &mut place).is_ok() } && place.left < screen.left && place.top < screen.top;
+    !big && unsafe {
         MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST) == MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) && GetWindowRect(front, &mut place).is_ok() && place.left <= screen.left && place.top <= screen.top && place.right >= screen.right && place.bottom >= screen.bottom
     }
 }
@@ -148,6 +150,9 @@ fn windows() {
         if !front.is_invalid() && !ours && KAVRA.front.swap(front.0 as isize, Relaxed) != front.0 as isize {
             stir();
             raise = true;
+        }
+        if !ours && !front.is_invalid() {
+            crate::launch::replace(front);
         }
         // The Windows taskbar comes to the top with every click on it, so the island follows.
         if raise {
@@ -270,10 +275,14 @@ fn claude() {
     }
     let mut last: Option<Instant> = None;
     let mut before = None;
+    let mut chatted = false;
     loop {
         let used = lock(&KAVRA.facts).snapshot.rows.iter().find(|row| row.tool == "claude").map(|row| row.week);
+        let chatting = lock(&KAVRA.apps).iter().any(|app| app.front && app.name.eq_ignore_ascii_case("claude"));
         let wait = match KAVRA.looked_at.load(Relaxed) {
-            true => 60,
+            true => 45,
+            // Whoever writes to Claude wants to see the number move.
+            _ if chatting || chatted => 90,
             _ if used != before => 600,
             // The chats of the Claude app lower the share too, and leave no trace here.
             _ if crate::tray::saving() => 3600,
@@ -282,6 +291,7 @@ fn claude() {
         if lock(&KAVRA.settings).limits && last.is_none_or(|time| time.elapsed() > Duration::from_secs(wait)) {
             last = Some(Instant::now());
             before = used;
+            chatted = false;
             let found = usage().and_then(|text| Left::from_usage(&text, chrono::Local::now()));
             if let Some(found) = found {
                 *lock(&KAVRA.claude) = Some(found.clone());
@@ -296,14 +306,16 @@ fn claude() {
                 phone::saw(&old, &Facts { snapshot: Default::default(), lefts: vec![found] });
             }
         }
-        park_timeout(Duration::from_secs(60));
+        chatted |= chatting;
+        park_timeout(Duration::from_secs(if KAVRA.looked_at.load(Relaxed) || chatting || chatted { 30 } else { 60 }));
     }
 }
 
 fn usage() -> Option<String> {
     const NO_WINDOW: u32 = 0x0800_0000;
+    let claude = crate::shell::on_path("claude")?;
     let mut child = Command::new("cmd")
-        .args(["/D", "/C", "claude -p --no-session-persistence --output-format text /usage"])
+        .raw_arg(format!("/D /S /C \"\"{}\" -p --no-session-persistence --output-format text /usage\"", claude.display()))
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

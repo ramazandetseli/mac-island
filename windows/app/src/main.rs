@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![recursion_limit = "256"]
 
 #[cfg(not(windows))]
 compile_error!("Kavra Bar is for Windows. The Mac app is in the mac folder.");
@@ -22,6 +23,9 @@ mod taskbar;
 mod touch;
 mod tunnel;
 mod tray;
+mod air;
+mod quick;
+mod sound;
 mod update;
 mod watch;
 mod wire;

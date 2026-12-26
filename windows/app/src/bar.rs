@@ -1,6 +1,7 @@
 //! The bar itself: one window that is only as big as what it shows, drawn only when something changes.
 use crate::config::{folder, home, note, Pin, Settings};
 use crate::launch::Launch;
+use crate::quick::Part;
 use crate::paint::{font, Area, Colour, Font, Ink, Paint, Pixels, Side, Step, AMBER, DIM, EMBER, ICE, LIGHT};
 use crate::words::{self, l};
 use crate::{city, lock, media, news, phone, files, shell, taskbar, update, watch, App, Facts, Stage, Window, KAVRA, LAUNCH, LOOK, NEWS, PHONE, SETTINGS};
@@ -53,7 +54,8 @@ enum Event {
     Key(u16),
     /// The keyboard went to another window.
     Blur,
-    Launch,
+    /// Kavra's search. It stays open when it is there already and only takes the place of the menu of Windows.
+    Launch(bool),
     Tick(usize),
     News,
     Settings,
@@ -107,7 +109,7 @@ unsafe extern "system" fn hear(window: HWND, message: u32, first: WPARAM, second
         },
         WM_KEYDOWN => Event::Key(first.0 as u16),
         WM_KILLFOCUS => Event::Blur,
-        LAUNCH => Event::Launch,
+        LAUNCH => Event::Launch(first.0 == 1),
         WM_ENDSESSION if first.0 != 0 => {
             taskbar::restore();
             return LRESULT(0);
@@ -188,6 +190,19 @@ pub enum Act {
     Skip,
     /// Closes the live screen.
     Dark,
+    /// A slider: the volume of one app by its key, or of everything.
+    Slide(Option<String>),
+    Mute(Option<String>, bool),
+    /// Plays through another speaker.
+    Out(String),
+    Radio(bool),
+    /// Opens a wireless network in the list, or joins a known one.
+    Air(kavra_core::air::Air),
+    Join,
+    /// Leaves the network.
+    Part,
+    /// Shows the typed password, or dots.
+    Seen,
     Quit,
 }
 
@@ -216,7 +231,7 @@ struct Held {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum Under {
+pub enum Under {
     Nothing,
     Bar,
     Start,
@@ -226,6 +241,7 @@ enum Under {
     Clock,
     Desk,
     Launch(Option<usize>),
+    Quick(Option<usize>),
     Row(usize),
     Panel(Option<usize>),
 }
@@ -246,6 +262,7 @@ pub struct Bar {
     pub door: Door,
     pub hole: Option<files::Hole>,
     pub launch: Option<Launch>,
+    pub quick: Option<crate::quick::Quick>,
     pub shelf: Vec<PathBuf>,
     /// When it last began to snow.
     snowing: Instant,
@@ -258,7 +275,7 @@ pub struct Bar {
     pill: Vec<(String, String, Colour)>,
     time: (String, String),
     widths: (f32, f32),
-    tray: crate::tray::Tray,
+    pub tray: crate::tray::Tray,
     icon: f32,
     row: Row,
     left: f32,
@@ -386,6 +403,7 @@ impl Bar {
             door: Door::default(),
             hole: None,
             launch: None,
+            quick: None,
             shelf: vec![],
             snowing: Instant::now(),
             born: Instant::now(),
@@ -573,7 +591,7 @@ impl Bar {
         Area::new(from - 6.0, top, to - from + 12.0, self.floor() - top)
     }
 
-    fn cursor(&self) -> (POINT, f32, f32) {
+    pub fn cursor(&self) -> (POINT, f32, f32) {
         let mut point = POINT::default();
         unsafe {
             let _ = GetCursorPos(&mut point);
@@ -581,7 +599,10 @@ impl Bar {
         (point, (point.x - self.stage.screen.left) as f32 / self.stage.scale, (point.y - self.stage.screen.top) as f32 / self.stage.scale)
     }
 
-    fn under(&self, x: f32, y: f32) -> Under {
+    pub fn under(&self, x: f32, y: f32) -> Under {
+        if let Some(quick) = self.quick.as_ref().filter(|_| self.quick_area().holds(x, y)) {
+            return Under::Quick(quick.spots.iter().rposition(|spot| spot.area.holds(x, y)));
+        }
         if let Some(launch) = self.launch.as_ref().filter(|_| self.launch_area().holds(x, y)) {
             return Under::Launch(launch.spots.iter().position(|spot| spot.area.holds(x, y)));
         }
@@ -629,6 +650,7 @@ impl Bar {
             Event::Down => self.press(),
             Event::Up => self.release(),
             Event::Lost => {
+                self.drop_slide();
                 if self.held.take().is_some_and(|held| held.moving) {
                     self.refresh();
                 }
@@ -641,15 +663,28 @@ impl Bar {
                 }
             }
             Event::Wheel(lines) => {
-                if self.panel_open && !self.door.asks.is_empty() {
+                if !self.turn_wheel(lines) && self.panel_open && !self.door.asks.is_empty() {
                     self.door.scroll = self.door.scroll.saturating_add_signed(lines as isize);
                     self.dirty = true;
                 }
             }
-            Event::Letter(letter) => self.letter(letter),
+            Event::Letter(letter) => {
+                if !self.quick_letter(letter) {
+                    self.letter(letter);
+                }
+            }
             Event::Key(key) => self.key(key),
-            Event::Blur => self.blur(),
-            Event::Launch => self.show_launch(),
+            Event::Blur => {
+                self.quick_blur();
+                self.blur();
+            }
+            Event::Launch(stay) => {
+                if self.launch.is_none() || !stay {
+                    self.show_launch();
+                } else {
+                    shell::focus(self.window.0 as isize);
+                }
+            }
             Event::Tick(CLOCK) => self.tick_clock(),
             Event::Tick(LOW) => self.look_low(),
             Event::Tick(OUTSIDE) => self.outside(),
@@ -849,7 +884,7 @@ impl Bar {
 
     pub fn decide(&mut self) {
         let full = KAVRA.full.load(Relaxed);
-        let hide = self.wanted() && !self.near && self.mouse.is_none() && !self.panel_open && self.launch.is_none() && self.menu.is_none() && self.held.is_none() && (full || !self.settings.welcome);
+        let hide = self.wanted() && !self.near && self.mouse.is_none() && !self.panel_open && self.launch.is_none() && self.quick.is_none() && self.menu.is_none() && self.held.is_none() && (full || !self.settings.welcome);
         if !hide {
             self.leaving = false;
             if self.down.goal > 0.0 {
@@ -904,6 +939,9 @@ impl Bar {
         if self.held.is_some() {
             return self.drag(x, y);
         }
+        if self.slide(x) {
+            return;
+        }
         if let Some((all, from)) = self.carried.clone() {
             if (x - from.0).hypot(y - from.1) > 6.0 {
                 (self.carried, self.pressed) = (None, None);
@@ -918,7 +956,7 @@ impl Bar {
         }
         let under = self.under(x, y);
         let pointed = match under {
-            Under::Row(at) | Under::Panel(Some(at)) | Under::Launch(Some(at)) => Some(at),
+            Under::Row(at) | Under::Panel(Some(at)) | Under::Launch(Some(at)) | Under::Quick(Some(at)) => Some(at),
             _ => None,
         };
         if pointed != self.pointed {
@@ -926,7 +964,7 @@ impl Bar {
             self.dirty = true;
         }
         let on = matches!(under, Under::Bar | Under::Start | Under::App(_) | Under::Island | Under::Tray | Under::Clock | Under::Desk);
-        if !on || self.panel_open || self.menu.is_some() || self.launch.is_some() {
+        if !on || self.panel_open || self.menu.is_some() || self.launch.is_some() || self.quick.is_some() {
             if self.grow.goal > 0.0 || self.named.is_some() {
                 self.grow.goal = 0.0;
                 self.named = None;
@@ -961,6 +999,19 @@ impl Bar {
                 // This click only closes it.
                 self.pressed = None;
                 return;
+            }
+        }
+        if let Some(part) = self.quick.as_ref().map(|quick| quick.part).filter(|_| !matches!(under, Under::Quick(_))) {
+            self.close_quick(false);
+            if under == Under::Tray && self.tray_part(x) == part {
+                // This click only closes it.
+                self.pressed = None;
+                return;
+            }
+        }
+        if let Under::Quick(Some(at)) = under {
+            if self.grab(at, x) {
+                unsafe { SetCapture(self.window) };
             }
         }
         if !matches!(under, Under::Panel(_) | Under::Island) && !self.settings.welcome {
@@ -1011,12 +1062,16 @@ impl Bar {
     fn release(&mut self) {
         let held = self.held.take();
         self.carried = None;
+        let slid = self.drop_slide();
         unsafe {
             let _ = ReleaseCapture();
         }
         let (_, x, y) = self.cursor();
         let pressed = self.pressed.take();
         self.dirty = true;
+        if slid {
+            return;
+        }
         if let Some(held) = held.filter(|held| held.moving) {
             if held.out {
                 self.act(Act::Pin(held.key, false));
@@ -1044,7 +1099,18 @@ impl Bar {
                     self.pick(act);
                 }
             }
-            Under::Tray => self.act(Act::Press("quick")),
+            Under::Tray => match self.tray_part(x) {
+                Part::Battery => self.act(Act::Start("ms-settings:powersleep".into())),
+                part => self.show_quick(part),
+            },
+            Under::Quick(Some(at)) => {
+                if let Some(act) = self.quick.as_ref().and_then(|quick| quick.spots.get(at)).and_then(|spot| spot.act.clone()) {
+                    if matches!(act, Act::Start(_)) {
+                        self.close_quick(false);
+                    }
+                    self.act(act);
+                }
+            }
             Under::Clock => self.act(Act::Press("news")),
             Under::Island => {
                 self.menu = None;
@@ -1155,6 +1221,7 @@ impl Bar {
     }
 
     fn show_menu(&mut self, kind: Kind, rows: Vec<Option<(String, Act)>>) {
+        self.close_quick(false);
         self.open_panel(false);
         self.pointed = None;
         self.named = None;
@@ -1221,13 +1288,14 @@ impl Bar {
     }
 
     fn outside(&mut self) {
-        if !self.panel_open && self.menu.is_none() && self.launch.is_none() {
+        if !self.panel_open && self.menu.is_none() && self.launch.is_none() && self.quick.is_none() {
             return self.stop(OUTSIDE);
         }
         let pressed = unsafe { [VK_LBUTTON, VK_RBUTTON].iter().fold(false, |all, key| GetAsyncKeyState(key.0.into()) != 0 || all) };
         if pressed && unsafe { WindowFromPoint(self.cursor().0) } != self.window {
             self.menu = None;
             self.close_launch(false);
+            self.close_quick(false);
             if !self.settings.welcome {
                 self.open_panel(false);
             }
@@ -1287,6 +1355,7 @@ impl Bar {
 
     pub fn close_all(&mut self) {
         self.menu = None;
+        self.close_quick(false);
         self.open_panel(false);
         self.pointed = None;
         self.named = None;
@@ -1456,6 +1525,8 @@ impl Bar {
                 self.open_panel(false);
             }
             Act::Dark => crate::live::dark(),
+            Act::Slide(_) => {}
+            Act::Mute(..) | Act::Out(_) | Act::Radio(_) | Act::Air(_) | Act::Join | Act::Part | Act::Seen => self.quick_act(act),
             Act::Quit => unsafe { PostQuitMessage(0) },
         }
     }
@@ -1562,6 +1633,9 @@ impl Bar {
         if self.launch.is_some() {
             scene = scene.with(self.launch_area().grown(20.0));
         }
+        if self.quick.is_some() {
+            scene = scene.with(self.quick_area().grown(18.0));
+        }
         if self.hop.is_some() {
             scene = scene.with(Area::new(from, bar.y - self.icon * 0.4, 1.0, 1.0));
         }
@@ -1585,7 +1659,7 @@ impl Bar {
         if self.settings.island || self.stage.small.is_some() {
             self.draw_island(raised);
         }
-        if self.settings.clock && self.stage.small.is_none() {
+        if self.stage.small.is_none() {
             self.draw_tray();
             self.draw_clock();
         }
@@ -1598,6 +1672,7 @@ impl Bar {
         }
         self.draw_menu();
         self.draw_launch();
+        self.draw_quick();
         self.paint.end()?;
         let at = POINT { x: self.stage.screen.left + (left * scale).round() as i32, y: self.stage.screen.top + (top * scale).round() as i32 };
         self.origin = (left, top);
@@ -1689,10 +1764,35 @@ impl Bar {
         self.draw_icon(&app, Area::new(x, y, 0.0, 0.0).grown(self.icon / 2.0), solid);
     }
 
+    pub fn draw_speaker(&mut self, x: f32, middle: f32, sound: u8, ink: Colour, faint: Colour) {
+        let cone = [Step::Line(x + 3.0, middle - 2.5), Step::Line(x + 7.0, middle - 6.0), Step::Line(x + 7.0, middle + 6.0), Step::Line(x + 3.0, middle + 2.5), Step::Line(x, middle + 2.5)];
+        self.paint.shape((x, middle - 2.5), &cone, ink);
+        if sound == 0 {
+            self.paint.line((x + 9.5, middle - 2.5), (x + 14.5, middle + 2.5), 1.5, ink);
+            self.paint.line((x + 14.5, middle - 2.5), (x + 9.5, middle + 2.5), 1.5, ink);
+        } else {
+            for (at, from) in [(0.0, 0), (1.0, 50)] {
+                let tall = 4.0 + 5.0 * at;
+                self.paint.fill(Area::new(x + 9.5 + 3.5 * at, middle - tall / 2.0, 1.6, tall), 0.8, if sound > from { ink } else { faint.solid(0.35) });
+            }
+        }
+    }
+
     fn draw_tray(&mut self) {
-        let Some((from, _)) = self.place(Kind::Tray) else { return };
+        let Some((from, wide)) = self.place(Kind::Tray) else { return };
         let look = self.look();
         let middle = (self.floor() - self.edge() - self.tall() / 2.0).round();
+        // The sign under the mouse, or the one whose panel is open.
+        let under = self.mouse.map(|(x, _)| x).filter(|x| self.grow.goal > 0.0 && (from - 4.0..from + wide + 4.0).contains(x)).map(|x| self.tray_part(x));
+        if let Some(part) = self.quick.as_ref().map(|quick| quick.part).or(under) {
+            let after = if self.tray.sound.is_some() { 46.5 } else { 22.5 };
+            let (one, two) = match part {
+                Part::Net => (-5.0, 22.5),
+                Part::Sound => (22.5, 46.5),
+                Part::Battery => (after, wide + 5.0),
+            };
+            self.paint.fill(Area::new(from + one, middle - 15.0, two - one, 30.0), 8.0, look.ink.solid(0.12));
+        }
         let mut x = from;
         let bars = self.tray.net.unwrap_or(0);
         for at in 0..4u8 {
@@ -1707,17 +1807,7 @@ impl Bar {
         x += 18.0;
         if let Some(sound) = self.tray.sound {
             x += 9.0;
-            let cone = [Step::Line(x + 3.0, middle - 2.5), Step::Line(x + 7.0, middle - 6.0), Step::Line(x + 7.0, middle + 6.0), Step::Line(x + 3.0, middle + 2.5), Step::Line(x, middle + 2.5)];
-            self.paint.shape((x, middle - 2.5), &cone, look.ink);
-            if sound == 0 {
-                self.paint.line((x + 9.5, middle - 2.5), (x + 14.5, middle + 2.5), 1.5, look.ink);
-                self.paint.line((x + 14.5, middle - 2.5), (x + 9.5, middle + 2.5), 1.5, look.ink);
-            } else {
-                for (at, from) in [(0.0, 0), (1.0, 50)] {
-                    let tall = 4.0 + 5.0 * at;
-                    self.paint.fill(Area::new(x + 9.5 + 3.5 * at, middle - tall / 2.0, 1.6, tall), 0.8, if sound > from { look.ink } else { look.faint.solid(0.35) });
-                }
-            }
+            self.draw_speaker(x, middle, sound, look.ink, look.faint);
             x += 15.0;
         }
         if let Some((left, plugged)) = self.tray.battery {
@@ -1896,11 +1986,12 @@ impl Bar {
         areas.extend(self.panel_open.then(|| self.panel_area().0));
         areas.extend(self.menu.as_ref().map(|menu| menu.area));
         areas.extend(self.launch.is_some().then(|| self.launch_area()));
+        areas.extend(self.quick.is_some().then(|| self.quick_area()));
         // How far something reaches over an edge of the screen.
         let over = areas.iter().map(|area| (-area.x).max(-area.y).max(area.x + area.w - self.wide())).fold(0.0, f32::max);
         let state = serde_json::json!({
             "date": self.time.1, "over": over, "saving": crate::tray::saving(), "tray": [self.tray.net.map(i32::from), self.tray.sound.map(i32::from), self.tray.battery.map(|(left, _)| i32::from(left))],
-            "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
+            "quick": self.quick.as_ref().map(|quick| spots(&quick.spots)), "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
             "name": self.named.is_some(), "menu": self.menu.as_ref().map(|menu| spots(&menu.spots)), "panel": spots(&self.spots), "pill": self.pill.iter().map(|(tool, text, _)| format!("{tool} {text}")).collect::<Vec<_>>(),
             "said": self.said, "ask": self.door.asks.first().map(|ask| &ask.detail), "sure": self.door.sure, "winter": self.winter(), "snows": self.snowing.elapsed() < SNOWS && !crate::tray::saving(), "find": self.launch.as_ref().map(|launch| serde_json::json!({ "text": launch.text, "picked": launch.picked, "spots": spots(&launch.spots) })), "hole": self.hole.as_ref().map(|hole| serde_json::json!({ "working": hole.working, "made": hole.made, "trouble": hole.trouble })), "shelf": self.shelf, "quotes": self.quotes.iter().map(|quote| format!("{} {}", quote.name, quote.price)).collect::<Vec<_>>(), "page": self.door.page, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
             "apps": self.apps.iter().map(|app| serde_json::json!({ "key": app.key, "name": app.name, "pinned": app.pinned, "windows": app.windows.len(), "icon": self.icons.get(&app.key).is_some_and(|icon| icon.is_some()) })).collect::<Vec<_>>(),

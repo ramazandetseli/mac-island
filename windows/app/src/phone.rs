@@ -475,7 +475,12 @@ fn fetch(saved: &Saved, id: &str, name: Option<&str>) {
     };
     let place = home().join("Downloads").join("Kavra");
     let _ = std::fs::create_dir_all(&place);
-    let name = clean(name.unwrap_or(&answer.name));
+    let mut name = clean(name.unwrap_or(&answer.name));
+    // Windows follows what these point to as soon as somebody opens the folder.
+    let end = name.rsplit('.').next().unwrap_or("").to_lowercase();
+    if ["lnk", "url", "scf", "ini", "inf", "library-ms", "search-ms", "searchconnector-ms", "theme"].contains(&end.as_str()) {
+        name.push('_');
+    }
     let (stem, end) = name.rsplit_once('.').map_or((name.as_str(), String::new()), |(stem, end)| (stem, format!(".{end}")));
     let Some(path) = (1..1000).map(|at| place.join(if at == 1 { name.clone() } else { format!("{stem} {at}{end}") })).find(|path| !path.exists()) else { return };
     let done = std::fs::write(&path, &answer.body).is_ok();

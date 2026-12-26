@@ -469,7 +469,7 @@ struct TokenView: View {
                 HStack(spacing: 0) {
                     Text(tool.title).foregroundStyle(snapshot.spent[tool] == nil ? Color.dim : Color.light).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     // Whoever only chats has used something too, and not nothing.
-                    let chats = tool == .claude && tokens.fresh == 0 ? spent.today() : 0
+                    let chats = tool == .claude && tokens.fresh == 0 ? spent.now() : 0
                     Text(chats > 0 ? percent(chats) : count(tokens.fresh)).foregroundStyle(chats > 0 ? Color.ice : tokens.fresh == 0 ? Color.dim : Color.light).frame(width: 50, alignment: .trailing)
                     Text(count(snapshot.spent[tool] ?? 0)).foregroundStyle(Color.dim).frame(width: 52, alignment: .trailing)
                     Text(least(tool).map(percent) ?? "–").foregroundStyle(least(tool).map(Badge.tint) ?? Color.dim).frame(width: 46, alignment: .trailing)
@@ -515,8 +515,8 @@ struct TokenView: View {
         var lines = lefts(tool).map { L("Left in ", "Kalan ") + $0.text(renews: true) }
         if tokens == Tokens() {
             lines.append(tool == .claude
-                ? L("The Claude app does not write token counts to this Mac, so follow what is left. Only Claude Code tokens can be counted.",
-                    "Claude uygulaması token sayısını Mac'e yazmıyor, o yüzden kalana bak. Yalnız Claude Code token'ı sayılabiliyor.")
+                ? L("The Claude app does not write token counts to this Mac. So the blue number is how full the 5 hour limit is, chats included. It moves in steps of 1%.",
+                    "Claude uygulaması token sayısını Mac'e yazmıyor. O yüzden mavi sayı, 5 saatlik limitin ne kadar dolduğunu gösterir, sohbetler dahil. %1'lik adımlarla artar.")
                 : L("No tokens today", "Bugün token yok"))
         } else {
             lines.append(L("Today: input \(tokens.input), output \(tokens.output), read from cache \(tokens.cached)",

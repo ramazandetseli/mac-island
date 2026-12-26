@@ -268,7 +268,7 @@ private struct ToolsPage: View {
                     Text(tool.title)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                cell(tool == .claude && shot.today[tool] == nil && store.spent.today() > 0 ? percent(store.spent.today()) : short(shot.today[tool]?.fresh ?? 0, turkish: turkish), strong: true)
+                cell(tool == .claude && shot.today[tool] == nil && store.spent.now() > 0 ? percent(store.spent.now()) : short(shot.today[tool]?.fresh ?? 0, turkish: turkish), strong: true)
                 cell(short(shot.spent[tool] ?? 0, turkish: turkish))
                 cell(shot.last[tool].map { since($0) } ?? "–")
                 cell(store.lefts(of: tool).first?.least().map(percent) ?? "–")

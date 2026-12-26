@@ -96,6 +96,23 @@ pub fn key_of(program: &str) -> String {
     format!("exe:{}", program.to_lowercase())
 }
 
+/// The app that a process belongs to: its key, and what opens it.
+pub fn of(id: u32) -> Option<(String, String)> {
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).ok()? };
+    let mut buffer = [0u16; 256];
+    let mut size = buffer.len() as u32;
+    let packaged = unsafe { GetApplicationUserModelId(process, &mut size, Some(PWSTR(buffer.as_mut_ptr()))).is_ok() };
+    let program = program(process);
+    unsafe {
+        let _ = CloseHandle(process);
+    }
+    if packaged {
+        let id = text(&buffer);
+        return Some((format!("app:{}", id.to_lowercase()), format!("shell:AppsFolder\\{id}")));
+    }
+    program.map(|program| (key_of(&program), program))
+}
+
 /// What a window belongs to: its key, and what opens that app again.
 fn owner(window: HWND) -> Option<(String, String)> {
     let mut id = 0;
@@ -527,6 +544,13 @@ pub fn volume(what: &str) {
 
 pub fn lock_desk() {
     let _ = unsafe { windows::Win32::System::Shutdown::LockWorkStation() };
+}
+
+/// Finds a program the way a terminal does, but never in the folder where it would run. A project could bring a claude.cmd of its own.
+pub fn on_path(name: &str) -> Option<std::path::PathBuf> {
+    let places = std::env::var_os("PATH")?;
+    let ends = ["exe", "cmd", "bat"];
+    std::env::split_paths(&places).filter(|place| place.is_absolute()).find_map(|place| ends.iter().map(|end| place.join(format!("{name}.{end}"))).find(|file| file.is_file()))
 }
 
 /// Nobody can see or use the desktop behind the lock screen.

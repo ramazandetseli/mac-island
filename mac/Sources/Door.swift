@@ -52,6 +52,8 @@ struct Ask: Codable, Equatable, Identifiable {
             detail = known.joined(separator: "\n")
             if known.count != fields.count, let data = try? JSONSerialization.data(withJSONObject: fields, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) { detail = String(decoding: data, as: UTF8.self) }
         }
+        detail = visible(detail)
+        about = visible(about)
     }
 
     var title: String {

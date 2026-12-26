@@ -131,7 +131,7 @@ final class Job {
         func quote(_ text: String) -> String { "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         let note = "The user reads your answer on a phone. End with a short plain-text summary in the user's language. Never delete files or throw changes away; name what should be deleted instead."
         let old = resume.map { " --resume " + quote($0) } ?? ""
-        return "export \(Door.job)=1; exec claude -p --output-format stream-json --verbose --permission-mode acceptEdits --append-system-prompt " + quote(note) + " --settings " + quote(settings) + old
+        return "export \(Door.job)=1; exec claude -p --setting-sources user --strict-mcp-config --output-format stream-json --verbose --permission-mode acceptEdits --append-system-prompt " + quote(note) + " --settings " + quote(settings) + old
     }
 
     static func settings(binary: String, asks: String, sandbox: Bool = true) -> Data {
@@ -226,9 +226,12 @@ enum Gate {
     static func read(_ input: Data) -> Ask? {
         guard let raw = try? JSONSerialization.jsonObject(with: input) as? [String: Any], let tool = raw["tool_name"] as? String else { return nil }
         let fields = raw["tool_input"] as? [String: Any] ?? [:]
-        var detail = ["command", "file_path", "url"].compactMap { fields[$0] as? String }.joined(separator: "\n")
-        if detail.isEmpty, let data = try? JSONSerialization.data(withJSONObject: fields, options: [.prettyPrinted, .sortedKeys]) { detail = String(decoding: data, as: UTF8.self) }
-        return Ask(tool: tool, detail: detail, session: raw["session_id"] as? String ?? "", cwd: raw["cwd"] as? String ?? "")
+        // The whole wish, not only its title: a file is more than its name.
+        let shown = ["command", "file_path", "notebook_path", "url", "content", "old_string", "new_string", "new_source"]
+        var detail = shown.compactMap { fields[$0] as? String }.joined(separator: "\n")
+        let all = Set(fields.keys).isSubset(of: shown + ["description", "timeout"])
+        if detail.isEmpty || !all, let data = try? JSONSerialization.data(withJSONObject: fields, options: [.prettyPrinted, .sortedKeys]) { detail = String(decoding: data, as: UTF8.self) }
+        return Ask(tool: tool, detail: visible(detail), session: raw["session_id"] as? String ?? "", cwd: raw["cwd"] as? String ?? "")
     }
 
     static func reply(_ yes: Bool, _ reason: String) -> Data {

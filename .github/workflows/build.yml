@@ -6,8 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Only the two last kinds of jobs may change anything here, and they run no code from elsewhere.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   mac:
@@ -29,12 +30,11 @@ jobs:
           cd relay && npm ci --no-audit --no-fund && node test.mjs 2>&1 | tee talk.log && [ "${PIPESTATUS[0]}" = 0 ] && open ../mac/build/Kavra-mac.dmg && sleep 5
           node play.mjs /Volumes/Kavra/Kavra.app/Contents/MacOS/Kavra 2>&1 | tee -a talk.log; result=${PIPESTATUS[0]}
           cp talk.log ../mac/photos/; grep FAIL talk.log | sed 's/^/::error title=FAIL::/'; exit $result
-      - name: Keep the photos on their own branch
-        if: always() && github.event_name == 'push'
-        run: |
-          [ -d mac/photos ] || exit 0
-          cd mac/photos && git init -qb photos-mac && git add . && git -c user.name=Kavra -c user.email=noreply@github.com commit -qm "Photos of ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" photos-mac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: photos-mac
+          path: mac/photos
       - uses: actions/upload-artifact@v4
         with:
           name: mac
@@ -60,7 +60,7 @@ jobs:
       - name: Test and build
         run: |
           set -o pipefail
-          (cargo test -p kavra-core && cd app && npx --yes @tauri-apps/cli@2 build) 2>&1 | tee build.log || {
+          (cargo test -p kavra-core && cd app && npx --yes @tauri-apps/cli@2.13.1 build) 2>&1 | tee build.log || {
             grep -E -A6 "^error|Error" build.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::error title=build::/'; echo; exit 1; }
           cp target/release/bundle/nsis/*-setup.exe Kavra-windows.exe
       - uses: actions/upload-artifact@v4
@@ -70,7 +70,7 @@ jobs:
       - name: Use it on a real desktop
         run: |
           cd check
-          npm install --no-save --no-package-lock playwright-core@1
+          npm install --no-save --no-package-lock playwright-core@1.66.1
           node check.mjs ../target/release/kavra.exe ../photos
       - name: Talk to it through the shared bot
         run: |
@@ -81,25 +81,65 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: windows-photos
+          name: photos
           path: windows/photos
 
-      - name: Keep the photos on their own branch
-        if: always() && github.event_name == 'push'
-        run: |
-          [ -d photos ] || exit 0
-          cd photos && git init -qb photos && git add . && git -c user.name=Kavra -c user.email=noreply@github.com commit -qm "Photos of ${GITHUB_SHA::7}"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" photos
+  # The photos of each check go to a branch of their own.
+  photos-mac:
+    needs: mac
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TOKEN: ${{ github.token }}
+      BRANCH: photos-mac
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: photos-mac
+          path: all
+      - run: |
+          [ -d all ] || exit 0
+          mkdir photos && find all -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.txt' -o -name '*.log' \) -exec cp -t photos {} +
+          cd photos && git init -qb "$BRANCH" && git add . && git -c user.name=Kavra -c user.email=noreply@github.com commit -qm "Photos of ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "$BRANCH"
+
+  photos-windows:
+    needs: windows
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TOKEN: ${{ github.token }}
+      BRANCH: photos
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: photos
+          path: all
+      - run: |
+          [ -d all ] || exit 0
+          mkdir photos && find all -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.txt' -o -name '*.log' \) -exec cp -t photos {} +
+          cd photos && git init -qb "$BRANCH" && git add . && git -c user.name=Kavra -c user.email=noreply@github.com commit -qm "Photos of ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "$BRANCH"
 
   publish:
     needs: [mac, windows]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        with:
+          pattern: "{mac,windows}"
       - name: Publish a new version
         run: |
           version=$(sed -n 's/.*CFBundleShortVersionString<\/key><string>\(.*\)<\/string>.*/\1/p' mac/build.sh)

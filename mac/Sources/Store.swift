@@ -108,6 +108,8 @@ final class Store: ObservableObject {
     @Published var plan: Left?
     @Published var volume: Int?
     private var planned = Date.distantPast
+    /// The Claude app was in front since the last look.
+    private var chatted = false
     @Published private(set) var spent = Share.load()
     @Published private(set) var planSeen = Date.distantPast
     var planText: String? {
@@ -766,8 +768,12 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
     }
 
     func refreshPlan(now: Bool = false) {
-        guard now || Date().timeIntervalSince(planned) > 300 else { return }
+        // Somebody who looks at the numbers, or has just written to Claude, wants to see them move.
+        let chatting = NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.anthropic.claudefordesktop"
+        let wait = mode == .home ? 45.0 : chatting || chatted ? 90 : 300
+        guard now || Date().timeIntervalSince(planned) > wait else { return chatted = chatted || chatting }
         planned = Date()
+        chatted = chatting
         DispatchQueue.global(qos: .utility).async {
             let found = Desk.plan()
             DispatchQueue.main.async {
@@ -777,6 +783,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
                 self.spent.save()
                 self.planSeen = Date()
                 self.resize(self.size)
+                self.later(46) { if self.mode == .home { self.refreshPlan() } }
             }
         }
     }
@@ -1058,7 +1065,9 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
 
     func openFolder(_ session: Session) {
         guard !session.cwd.isEmpty else { return }
-        NSWorkspace.shared.open(URL(fileURLWithPath: session.cwd))
+        let folder = URL(fileURLWithPath: session.cwd)
+        // An app is a folder too, and opening it would start it.
+        if NSWorkspace.shared.isFilePackage(atPath: folder.path) { NSWorkspace.shared.activateFileViewerSelecting([folder]) } else if folder.hasDirectoryPath || (try? folder.checkResourceIsReachable()) == true { NSWorkspace.shared.open(folder) }
     }
 
     func copy(_ text: String) {

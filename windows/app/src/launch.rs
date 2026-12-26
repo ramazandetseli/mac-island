@@ -11,12 +11,13 @@ use kavra_core::market::number;
 use kavra_core::search::{fold, score, sum};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_DOWN, VK_LEFT, VK_LWIN, VK_RIGHT, VK_RWIN, VK_TAB, VK_UP};
+use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, VIRTUAL_KEY, VK_CONTROL, VK_DOWN, VK_LEFT, VK_LWIN, VK_MENU, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_TAB, VK_UP};
 use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
-use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, GetMessageW, PostMessageW, SetWindowsHookExW, KBDLLHOOKSTRUCT, MSG, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP};
+use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, GetMessageW, PostMessageW, SetWindowsHookExW, KBDLLHOOKSTRUCT, MSG, WH_KEYBOARD_LL, SetTimer, UnhookWindowsHookEx, WM_KEYDOWN, WM_SYSKEYDOWN, WM_TIMER};
 
 const WIDE: f32 = 620.0;
 const TALL: f32 = 470.0;
@@ -249,7 +250,9 @@ impl Bar {
         if self.settings.find_files {
             scan();
         }
-        let before = shell::front();
+        let front = shell::front();
+        // Whoever comes from the menu of Windows goes back to the window before it.
+        let before = if shell::class(front) == "Windows.UI.Core.CoreWindow" { HWND::default() } else { front };
         let tiles = tiles(&self.settings);
         self.launch = Some(Launch { text: String::new(), tiles, rows: vec![], picked: 0, spots: vec![], sure: "", before, since: Instant::now() });
         self.want_icons();
@@ -521,51 +524,123 @@ impl Bar {
 
 /// Our own keys carry this, so the hook lets them pass.
 const OURS: usize = 0x4b61_7672;
-static DOWN: AtomicBool = AtomicBool::new(false);
-static ALONE: AtomicBool = AtomicBool::new(false);
+/// The Windows key that is down and that Windows does not know of yet, and when it last said so.
+static HELD: AtomicU32 = AtomicU32::new(0);
+static SAID: AtomicU32 = AtomicU32::new(0);
+/// It was used up by a shortcut of ours, so its end is not for Windows either.
+static USED: AtomicBool = AtomicBool::new(false);
+static WANTED: AtomicBool = AtomicBool::new(false);
 
 fn wanted() -> bool {
-    let settings = lock(&KAVRA.settings);
-    settings.taskbar && settings.launcher && settings.winkey && !KAVRA.full.load(Relaxed)
+    // Windows waits for every key, so this never waits for anybody.
+    if let Ok(settings) = KAVRA.settings.try_lock() {
+        WANTED.store(settings.taskbar && settings.launcher && settings.winkey, Relaxed);
+    }
+    WANTED.load(Relaxed) && !KAVRA.full.load(Relaxed) && KAVRA.peek.load(Relaxed) <= chrono::Local::now().timestamp()
 }
 
-/// The Windows key alone opens Kavra's search. Together with another key it does what it always does.
+fn open_search() {
+    let _ = unsafe { PostMessageW(Some(HWND(KAVRA.bar.load(Relaxed) as *mut _)), LAUNCH, WPARAM(0), LPARAM(0)) };
+}
+
+/// Says a key again after the Windows key, in the right order.
+fn say_again(windows: u32, key: &KBDLLHOOKSTRUCT) {
+    let press = |code: u32, scan: u32, more: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(code as u16), wScan: scan as u16, dwFlags: if more { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) }, dwExtraInfo: OURS, ..Default::default() } } };
+    let all = [press(windows, 0x5b, true), press(key.vkCode, key.scanCode, key.flags.0 & 1 != 0)];
+    unsafe { SendInput(&all, std::mem::size_of::<INPUT>() as i32) };
+}
+
+/// The Windows key alone opens Kavra's search. Windows only hears of the key when another one follows, so its own menu cannot come up.
+/// Together with another key it does what it always does.
 unsafe extern "system" fn hook(code: i32, what: WPARAM, about: LPARAM) -> LRESULT {
-    if code >= 0 {
-        let key = &*(about.0 as *const KBDLLHOOKSTRUCT);
-        let windows = [VK_LWIN.0 as u32, VK_RWIN.0 as u32].contains(&key.vkCode);
-        if key.dwExtraInfo != OURS {
-            match what.0 as u32 {
-                WM_KEYDOWN | WM_SYSKEYDOWN if windows => {
-                    if !DOWN.swap(true, Relaxed) {
-                        ALONE.store(true, Relaxed);
-                    }
-                }
-                WM_KEYDOWN | WM_SYSKEYDOWN => ALONE.store(false, Relaxed),
-                WM_KEYUP | WM_SYSKEYUP if windows => {
-                    DOWN.store(false, Relaxed);
-                    if ALONE.swap(false, Relaxed) && wanted() {
-                        // A key that means nothing comes in between, so Windows does not open its own menu.
-                        let press = |key: u16, flags: KEYBD_EVENT_FLAGS| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(key), dwFlags: flags, dwExtraInfo: OURS, ..Default::default() } } };
-                        SendInput(&[press(0xe8, KEYBD_EVENT_FLAGS(0)), press(0xe8, KEYEVENTF_KEYUP), press(key.vkCode as u16, KEYEVENTF_KEYUP)], std::mem::size_of::<INPUT>() as i32);
-                        let _ = PostMessageW(Some(HWND(KAVRA.bar.load(Relaxed) as *mut _)), LAUNCH, WPARAM(0), LPARAM(0));
-                        return LRESULT(1);
-                    }
-                }
-                _ => {}
-            }
-        }
+    let pass = || CallNextHookEx(None, code, what, about);
+    if code < 0 {
+        return pass();
     }
-    CallNextHookEx(None, code, what, about)
+    let key = &*(about.0 as *const KBDLLHOOKSTRUCT);
+    if key.dwExtraInfo == OURS {
+        return pass();
+    }
+    let windows = [VK_LWIN.0 as u32, VK_RWIN.0 as u32].contains(&key.vkCode);
+    let down = matches!(what.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+    let held = HELD.load(Relaxed);
+    if windows && down {
+        if held == 0 {
+            // Already down for Windows, or for a shortcut of ours.
+            if USED.load(Relaxed) && key.time.wrapping_sub(SAID.load(Relaxed)) < 1500 {
+                SAID.store(key.time, Relaxed);
+                return LRESULT(1);
+            }
+            USED.store(false, Relaxed);
+            if GetAsyncKeyState(key.vkCode as i32) < 0 || !wanted() {
+                return pass();
+            }
+            HELD.store(key.vkCode, Relaxed);
+        }
+        SAID.store(key.time, Relaxed);
+        return LRESULT(1);
+    }
+    if windows {
+        if held != 0 {
+            HELD.store(0, Relaxed);
+            open_search();
+            return LRESULT(1);
+        }
+        return if USED.swap(false, Relaxed) { LRESULT(1) } else { pass() };
+    }
+    if held == 0 || !down {
+        return pass();
+    }
+    HELD.store(0, Relaxed);
+    // A key that is held repeats itself. One that has been silent for long was let go where nobody saw it, such as on the lock screen.
+    if key.time.wrapping_sub(SAID.load(Relaxed)) > 1500 {
+        return pass();
+    }
+    match key.vkCode as u8 {
+        b'L' => {
+            // Windows keeps this one for itself and may not take it from a program.
+            USED.store(true, Relaxed);
+            std::thread::spawn(shell::lock_desk);
+        }
+        // The other way into the search of Windows.
+        b'S' if [VK_SHIFT, VK_CONTROL, VK_MENU].iter().all(|other| GetAsyncKeyState(other.0.into()) >= 0) => {
+            USED.store(true, Relaxed);
+            open_search();
+        }
+        _ => say_again(held, key),
+    }
+    LRESULT(1)
 }
 
 pub fn start() {
     // Windows waits for this thread with every key, so it does nothing else.
     std::thread::spawn(|| unsafe {
-        if let Err(trouble) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) {
-            return note(&format!("windows key: {trouble}"));
-        }
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        let place = || SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0).map_err(|trouble| note(&format!("windows key: {trouble}"))).ok();
+        let mut now = place();
+        // After a slow moment, such as waking from sleep, Windows drops a hook without a word. So it is put in place again and again.
+        SetTimer(None, 0, 20_000, None);
         let mut message = MSG::default();
-        while GetMessageW(&mut message, None, 0, 0).0 > 0 {}
+        while GetMessageW(&mut message, None, 0, 0).0 > 0 {
+            if message.message == WM_TIMER && HELD.load(Relaxed) == 0 {
+                if let Some(old) = now.take() {
+                    let _ = UnhookWindowsHookEx(old);
+                }
+                now = place();
+            }
+        }
     });
+}
+
+/// Over a program that runs as administrator Kavra does not hear the keys. When the menu of Windows comes up there, the search takes its place.
+pub fn replace(front: HWND) {
+    if shell::class(front) != "Windows.UI.Core.CoreWindow" || !wanted() {
+        return;
+    }
+    let mut id = 0;
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(front, Some(&mut id)) };
+    let program = shell::of(id).map(|(_, open)| open.to_lowercase()).unwrap_or_default();
+    if ["startmenuexperiencehost", "searchhost", "searchapp", "microsoft.windows.search"].iter().any(|name| program.contains(name)) {
+        let _ = unsafe { PostMessageW(Some(HWND(KAVRA.bar.load(Relaxed) as *mut _)), LAUNCH, WPARAM(1), LPARAM(0)) };
+    }
 }

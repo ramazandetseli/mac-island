@@ -100,7 +100,10 @@ pub fn begin() {
 }
 
 fn install(release: &Release) -> Result<(), String> {
-    let file = std::env::temp_dir().join(format!("Kavra-{}.exe", release.digest));
+    // A folder that nobody has prepared: an installer takes libraries from beside itself.
+    let place = std::env::temp_dir().join(format!("Kavra-{}", kavra_core::wire::random(16)));
+    std::fs::create_dir(&place).map_err(|trouble| trouble.to_string())?;
+    let file = place.join("Kavra-windows.exe");
     let mut child = curl(&["--output", &file.to_string_lossy(), &release.link]).spawn().map_err(|trouble| trouble.to_string())?;
     while child.try_wait().map_err(|trouble| trouble.to_string())?.is_none() {
         let here = file.metadata().map_or(0, |about| about.len());

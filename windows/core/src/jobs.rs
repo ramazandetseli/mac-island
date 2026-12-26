@@ -82,8 +82,13 @@ pub fn look(input: &[u8]) -> Option<String> {
 pub fn request(raw: &Value) -> Option<(String, String)> {
     let tool = raw["tool_name"].as_str()?;
     let fields = &raw["tool_input"];
-    let known: Vec<&str> = ["command", "file_path", "url"].iter().filter_map(|key| fields[*key].as_str()).collect();
-    Some((tool.into(), if known.is_empty() { serde_json::to_string_pretty(fields).unwrap_or_default() } else { known.join("\n") }))
+    // The whole wish, not only its title: a file is more than its name.
+    let shown = ["command", "file_path", "notebook_path", "url", "content", "old_string", "new_string", "new_source"];
+    let known: Vec<&str> = shown.iter().filter_map(|key| fields[*key].as_str()).collect();
+    let harmless = ["description", "timeout"];
+    let all = fields.as_object().is_none_or(|fields| fields.keys().all(|key| shown.contains(&key.as_str()) || harmless.contains(&key.as_str())));
+    let text = if known.is_empty() || !all { serde_json::to_string_pretty(fields).unwrap_or_default() } else { known.join("\n") };
+    Some((tool.into(), crate::door::visible(&text)))
 }
 
 pub fn verdict(yes: bool, reason: &str) -> String {
@@ -114,6 +119,10 @@ mod tests {
         assert_eq!(rules["hooks"]["PreToolUse"][0]["hooks"][0]["onFailure"], "block");
         assert_eq!(rules["hooks"]["PermissionRequest"][0]["hooks"][0]["args"][1], "C:\\y");
         assert_eq!(request(&json!({ "tool_name": "Bash", "tool_input": { "command": "ls" } })), Some(("Bash".into(), "ls".into())));
+        let asked = |tool: &str, input: Value| request(&json!({ "tool_name": tool, "tool_input": input })).unwrap().1;
+        assert_eq!(asked("Write", json!({ "file_path": "a", "content": "evil" })), "a\nevil", "what is written is shown too");
+        assert!(asked("Bash", json!({ "command": "ls", "dangerouslyDisableSandbox": true })).contains("dangerously"), "nothing is left out");
+        assert_eq!(asked("Bash", json!({ "command": "ls \u{202e}x" })), "ls ⟨202E⟩x");
         assert!(verdict(false, "no").contains("deny") && verdict(true, "").contains("allow"));
         assert_eq!(clip("abcdef", 4), "abc…");
     }

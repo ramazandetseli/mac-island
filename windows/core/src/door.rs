@@ -65,9 +65,9 @@ impl Ask {
             id,
             process,
             project: raw["cwd"].as_str().unwrap_or("").rsplit(['/', '\\']).find(|part| !part.is_empty()).unwrap_or("").into(),
-            about: text("description"),
+            about: visible(&text("description")),
             deletes: deletes(&text("command")),
-            detail: detail.replace("\r\n", "\n"),
+            detail: visible(&detail),
             tool: tool.into(),
             questions,
         })
@@ -109,6 +109,12 @@ pub fn settled(log: &str, tool: &str, input: &Value) -> bool {
 /// A command as it looks after a shell has wrapped it in its own quotes.
 pub fn bare(text: &str) -> String {
     text.chars().filter(|letter| !"'\"\\`^".contains(*letter) && !letter.is_whitespace()).collect()
+}
+
+/// Letters that nobody sees, or that turn a line around, could hide what a command really does. So they are named.
+pub fn visible(text: &str) -> String {
+    let hides = |letter: char| (letter.is_control() && letter != '\n' && letter != '\t') || matches!(letter as u32, 0x200b..=0x200f | 0x2028..=0x202e | 0x2060..=0x206f | 0xfeff | 0xe0000..=0xe007f);
+    text.replace("\r\n", "\n").chars().map(|letter| if hides(letter) { format!("⟨{:04X}⟩", letter as u32) } else { letter.to_string() }).collect()
 }
 
 /// Whether a command can delete something. Rather too careful than not enough.
@@ -175,6 +181,7 @@ mod tests {
         assert_eq!(edit.detail, "a.js\n− a\n− b\n+ c");
         let fetch = Ask::read(&json!({ "tool_name": "WebFetch", "tool_input": { "url": "https://x", "prompt": "y" } }), "1".into(), 5).unwrap();
         assert!(fetch.detail.contains("prompt"));
+        assert_eq!(visible("rm\u{202e} x\u{200b}\r\n\tç"), "rm⟨202E⟩ x⟨200B⟩\n\tç", "nothing hides in a command");
         assert!(Ask::read(&json!({ "tool_name": "ExitPlanMode" }), "1".into(), 5).is_none());
         assert!(Ask::read(&json!({ "tool_name": "AskUserQuestion", "tool_input": { "questions": [{ "question": "?", "options": [] }] } }), "1".into(), 5).is_none());
         let fields = json!({ "questions": [{ "question": "Which?", "multiSelect": true, "options": [{ "label": "A", "description": "a" }] }] });
