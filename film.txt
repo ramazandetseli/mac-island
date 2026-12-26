@@ -1,0 +1,30 @@
+screen allowed true
+0.61 kind 0, 25 bytes, 0142c032
+0.61 kind 1, 14398 bytes
+0.61 kind 2, 8146 bytes
+0.62 kind 2, 826 bytes
+0.62 kind 2, 2777 bytes
+0.63 kind 2, 3104 bytes
+0.64 kind 2, 873 bytes
+0.67 kind 2, 5248 bytes
+0.71 kind 2, 4874 bytes
+0.75 kind 2, 974 bytes
+0.79 kind 2, 446 bytes
+0.84 kind 2, 374 bytes
+0.88 kind 2, 358 bytes
+0.92 kind 2, 351 bytes
+0.96 kind 2, 348 bytes
+1.00 kind 2, 348 bytes
+1.05 kind 2, 348 bytes
+1.09 kind 2, 348 bytes
+1.13 kind 2, 354 bytes
+2.13 kind 2, 348 bytes
+4.15 photo, 43683 bytes
+4.24 photo, 43684 bytes
+4.42 photo, 43683 bytes
+4.59 photo, 43685 bytes
+4.75 photo, 43685 bytes
+4.93 photo, 43685 bytes
+5.60 photo, 43700 bytes
+5.93 photo, 43700 bytes
+6.60 photo, 43700 bytes

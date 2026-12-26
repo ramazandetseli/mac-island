@@ -1,0 +1,44 @@
+idle 300 35
+working 366 35
+ask 540 193
+delete 540 193
+edit 540 203
+question 540 224
+news 520 230
+crowded 180 35
+home 610 385
+tour-hello 520 268
+tour-glance 520 268
+tour-door 520 268
+tour-drop 520 268
+tour-phone 520 268
+tour-end 520 268
+ok   without Claude Code nothing is written
+ok   a new settings file is made and emptied
+ok   the line is added once and the rest stays
+ok   the old settings are kept
+ok   turning it off gives the old settings back
+ok   broken settings are left alone
+ok   it sees what is risky in a command, as on Windows: ALL OK 79, days 111 none 000 100 010 111
+ok   and counts each day, week and month once
+ok   without Kavra the question stays in the terminal
+ok   Kavra waits for questions
+ok   a question arrives
+ok   allowed: {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}
+ok   and it is cleared away
+ok   refused
+ok   left to the terminal
+ok   a question is answered: {'behavior': 'allow', 'updatedInput': {'questions': [{'multiSelect': False, 'options': [{'label': 'A', 'description': ''}, {'label': 'B', 'description': ''}], 'question': 'Which one?', 'header': 'One'}], 'answers': {'Which one?': 'B'}}}
+ok   a job from the phone does not ask here
+ok   a question stays while nobody answers
+ok   an answer in the terminal closes it here
+ok   another program of Claude Code does not close it
+ok   a command allowed in the terminal closes it too
+ok   a question whose Claude Code is gone disappears
+ok   when Kavra ends, the question stays in the terminal
+ok   without a new version it stays quiet: closed
+ok   a new version is told while Kavra runs: news
+ok   a changed file is not installed
+ok   the update takes the old one's place: 0.28.1
+ok   and Kavra starts again
+ok   nothing is left behind: Kavra.app

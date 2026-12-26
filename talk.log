@@ -1,0 +1,86 @@
+ok   opening the address connects the bot
+ok   the bot gets its picture and name
+ok   and its words, in two languages, short enough
+ok   and only once
+ok   nobody else can play Telegram
+ok   a stranger is told what to do
+ok   a computer without a person cannot write
+ok   nor can someone without a secret
+ok   a link is made
+ok   a wrong code does nothing
+ok   the right one connects
+ok   and works only once
+ok   each person reaches only the own computer
+ok   groups are ignored
+ok   a computer writes only to its own person, whatever it asks
+ok   buttons are marked
+ok   other methods are closed
+ok   a pressed button comes back without the mark
+ok   the same button from another person does not arrive here
+ok   a second computer is chosen when it connects
+ok   old buttons and replies still go to the first one
+ok   with two computers each says its name
+ok   the person sees both
+ok   and can change
+ok   a computer that is off is not silent
+ok   nor are its buttons
+ok   it comes back by itself
+ok   a new connection takes over
+ok   and is kept awake
+ok   a picture passes
+ok   whole, with its words, to its own person
+ok   a file comes without showing the bot's key
+ok   computers say what they can do
+ok   nonsense and strangers are refused
+ok   the next message brings the buttons, with a lock where something is missing: Live screen,🔒 Selfie,Photo of the screen,Status,Jobs,My week,Shelf,Music,Lock
+ok   and only when they have changed
+ok   a computer that is not chosen does not change them
+ok   a locked button says why: 🔒 Selfie waits for a permission on MacBook. Allow Kavra to use the camera in the computer's privacy settings.
+ok   an open one arrives as a feature, with the person's language
+ok   another computer, other buttons: 🔒 Live screen,🔒 Selfie,🔒 Photo of the screen,Status,Jobs,My week,Shelf,Music,Lock
+ok   an old button is refused too: 🔒 Live screen is only on a Mac for now.
+ok   not allowed is something else than not possible
+ok   the whole list explains itself: Taps on the case is only on a Mac for now. It needs the motion sensor of a MacBook.
+ok   what opens on the computer opens in the bot
+ok   the language changes, and every computer hears it
+ok   the commands too, only for this person
+ok   a button in the old language still works
+ok   an old Kavra gets everything as before
+ok   and its person hears that it is old
+ok   but not each time
+ok   each person has an own language
+ok   a computer hears it when it comes back
+ok   a computer can leave
+ok   and the other one takes its place
+ok   what Telegram says twice is done once
+ok   after the last one nothing is left
+ok   no computer ever sees the bot's key
+ok   without an owner a report waits
+ok   anybody can see the own code
+ok   but only the owner sees the numbers
+ok   the owner is known and gets what has waited
+ok   computers are counted
+ok   nonsense is not
+ok   the owner sees the numbers: Bugün: 3 (Mac 1, Windows 2) | Bu hafta: 2 (Mac 1, Windows 1), geçen hafta 0 | Bu ay: 2 (Mac 1, Windows 1), geçen ay 0 | Bu ay yeni: 1 | Son 7 gün: 0 0 0 0 0 0 3 | Bu haftanın sürümleri: 0.28.0: 2 | 
+ok   the bot asks for the idea
+ok   and passes it on
+ok   the owner can answer
+ok   nobody else can write to people
+ok   a bug in one line
+ok   an empty word goes nowhere
+ALL OK
+ok   the app asks for a link: https://t.me/KavraTestBot?start=uZ3BTZ4q
+ok   it welcomes its person: ["Connected to iad20-fj921-5cb95ceb-a97e-4b2d-bed8-d055f755f803-7A20E17616DA. I tell you when a job is done and when a limit runs low. Use the buttons for the rest. What you write here is copied to the Mac's clipboard.\n\nTo give jobs, see the screen or get files too, press Allow everything in Kavra
+ok   with buttons, and locks on what is closed: 🔒 Live screen,🔒 Selfie,🔒 Photo of the screen,Status,🔒 Jobs,My week,🔒 Shelf,Music,Lock
+ok   it says how the computer is: ["Unlocked, Finder in front"]
+ok   it sends the week: ["No tokens in the last 7 days, so there is nothing to draw."]
+ok   the screen is closed at first: ["🔒 Photo of the screen is not allowed for your phone on iad20-fj921-5cb95ceb-a97e-4b2d-bed8-d055. Open Phone connection in Kavra's menu there and press Allow everything."]
+ok   and so are jobs: ["🔒 Jobs is not allowed for your phone on iad20-fj921-5cb95ceb-a97e-4b2d-bed8-d055. Open Phone connection in Kavra's menu there and press Allow everything."]
+ok   it lists what it can do: ["iad20-fj921-5cb95ceb-a97e-4b2d-bed8-d055\n\n✓ Status\n✓ My week\n✓ Music\n✓ Lock\n✓ Voice messages\n✓ Text to the clipboard\n✓ Files to the computer\n\nLocked here. Press one to see why:"]
+ok   the bot changes its language: ["answerCallbackQuery","Hangi dilde konuşayım?","setMyCommands","Artık seninle Türkçe konuşuyorum. Buraya bağladığın bütün bilgisayarlar da öyle."]
+ok   and the computer answers in it: ["Açık, önde Finder var"]
+ok   and back: ["answerCallbackQuery","Which language should I speak?","setMyCommands","I speak English with you from now on. Every computer you connect here follows."]
+ok   the relay says when the app is closed: ["iad20-fj921-5cb95ceb-a97e-4b2d-bed8-d055 is off, asleep or without Kavra, so nothing happened."]
+ok   after a new start it is still connected: ["Unlocked, Finder in front"]
+ok   this computer was counted once: Today: 1 (Mac 1)
+ALL OK

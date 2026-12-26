@@ -1,0 +1,2 @@
+1798306913 mode closed, size (120.0, 34.0), panel (407.0, 728.0, 210.0, 40.0), visible true, lively false, song -, prices 0 ok, typing allowed true, sensor true, knock -
+1798306924 mode news, size (520.0, 191.0), panel (228.0, 553.0, 568.0, 215.0), visible true, lively false, song -, prices 0 ok, typing allowed true, sensor true, knock -
