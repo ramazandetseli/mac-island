@@ -1,3 +1,17 @@
+# 0.27.0
+
+## English
+
+- Before you allow a command on your phone, Kavra says what is risky about it: it leaves the project, goes to the internet, changes the system or hides what it does. Such a command needs a second yes.
+- A command that looks at passwords or keys cannot be allowed from the phone at all.
+- Nothing to install or switch on. It works on the Mac and on Windows.
+
+## Türkçe
+
+- Telefondan bir komuta izin vermeden önce Kavra riskini söylüyor: projenin dışına çıkıyor, internete bağlanıyor, sistemi değiştiriyor ya da ne yaptığını gizliyor. Böyle bir komut ikinci bir onay ister.
+- Şifrelere ya da anahtarlara bakan komuta telefondan hiç izin verilemez.
+- Kurulum ya da ayar istemez. Mac'te de Windows'ta da çalışır.
+
 # 0.26.1
 
 ## English
