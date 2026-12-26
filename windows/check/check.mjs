@@ -121,11 +121,12 @@ await press(item("notepad").at, "right"); await is(now => now.menu?.length > 3, 
 hand("move", 300, 200); hand("click"); await is(now => !now.menu, "and a click elsewhere closes it")
 
 // Kavra's own search
+mkdirSync(join(process.env.USERPROFILE, "Documents"), { recursive: true }); writeFileSync(join(process.env.USERPROFILE, "Documents/Kavra note to myself.txt"), "x")
 hand("move", 300, 200); await is(now => now.grow === 0, "the bar rests")
 await press(item("start").at); await is(now => now.find && now.find.spots.filter(spot => spot.name.startsWith("found")).length > 5, "the start button opens Kavra's search"); await nap(1500); photo("6-search.png"); say(hand("front") === "Kavra Bar", "and it has the keyboard: " + hand("front"))
 hand("type", 0, 0, "note"); await is(now => now.find?.text === "note" && now.find.spots[0].name.includes("Notepad"), "typing finds an app"); await nap(500); photo("6-found.png")
 hand("type", 0, 0, "{BACKSPACE 4}12{MULTIPLY}4,5"); await is(now => now.find?.spots[0].name === "found 54", "and works out a sum"); await nap(300); photo("6-sum.png")
-hand("type", 0, 0, "{ESC}"); await is(now => now.find?.text === "", "escape clears it"); hand("type", 0, 0, "sheet"); await is(now => now.find?.spots.length > 5, "files are looked for"); say(true, "found: " + state().find.spots.map(spot => spot.name).slice(0, 7).join(" | "))
+hand("type", 0, 0, "{ESC}"); await is(now => now.find?.text === "", "escape clears it"); hand("type", 0, 0, "kavra note"); await is(now => now.find?.spots.some(spot => spot.name === "found Kavra note to myself.txt"), "a file in Documents is found"); say(true, "found: " + state().find.spots.map(spot => spot.name).slice(0, 7).join(" | "))
 hand("type", 0, 0, "{ESC}"); hand("type", 0, 0, "{ESC}"); await is(now => !now.find, "and escape closes it"); say(hand("front") !== "Kavra Bar", "the window before is in front again: " + hand("front"))
 hand("key", 0x5B); await is(now => now.find, "the Windows key opens it too"); await nap(600); hand("type", 0, 0, "paint{ENTER}"); await is(now => !now.find, "enter closes it"); await until(() => hand("windows").includes("Paint") || state().apps.some(app => app.windows && /paint/i.test(app.name)), "and opens the app"); photo("6-paint.png")
 for (const window of ["Untitled - Paint"]) hand("close", 0, 0, window); await nap(1500)

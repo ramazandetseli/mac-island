@@ -202,6 +202,10 @@ fn find(text: &str, settings: &Settings) -> Vec<Found> {
         let fits = score(&fold(&pin.name), &asked);
         (fits > 0).then(|| app(pin, fits * 2 + used.get(&pin.key).copied().unwrap_or(0).min(20) * 3 + 6))
     }));
+    // Letters that are only spread over a name count when nothing better is there.
+    if all.iter().any(|found| found.score >= 100) {
+        all.retain(|found| found.score >= 100);
+    }
     all.extend(tools().into_iter().filter_map(|(name, open)| {
         let fits = score(&fold(name), &asked);
         (fits >= 50).then(|| Found { title: name.into(), about: "Windows".into(), face: Face::Sign("gear"), act: Act::Start(open.into()), score: fits * 2 })
