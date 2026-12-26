@@ -33,6 +33,7 @@ The files are built on GitHub from this code; you can see each build under [Acti
 | Your latest work in every tool, one click from its folder | yes | yes |
 | Allow or refuse what Claude Code asks, and answer its questions | | yes |
 | Your week as a picture to share | yes | yes |
+| News when a job is done, on the screen and in Telegram | yes | yes |
 | Music controls | yes | yes |
 | A dock that can replace the taskbar | yes | |
 | Coding jobs, live screen and voice from your phone | | yes |
@@ -51,6 +52,8 @@ A laptop without a notch gets one that is upside down: a small black island that
 ![The island on the Windows taskbar](docs/windows-island.png)
 
 ![The Kavra bar: icons grow under the mouse, and the black island opens upwards into a panel](docs/windows.png)
+
+**Turn features on and off** with a right-click on the island: limits, music, news when a job is done, new versions, opening with Windows, the phone. The settings have the same switches on the Features page.
 
 The Kavra bar in detail:
 
