@@ -1,3 +1,15 @@
+# 0.28.0
+
+## English
+
+- Write to us: send an idea or report a bug from the settings, or write /feedback to the bot. It goes straight to the person who builds Kavra.
+- Kavra counts how many people use it. Once a day it only says "one more computer", with the version and the system. No name, no number, nothing about you, and you can turn it off in the settings.
+
+## Türkçe
+
+- Bize yaz: ayarlardan öneri gönder ya da hata bildir, istersen bota /oneri yaz. Doğrudan Kavra'yı geliştirene gider.
+- Kavra kaç kişinin kullandığını sayıyor. Günde bir kez sadece "bir bilgisayar daha" der, yanında sürüm ve sistem gider. Ad, numara ya da seninle ilgili bir şey gitmez, ayarlardan kapatabilirsin.
+
 # 0.27.0
 
 ## English

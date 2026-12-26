@@ -173,7 +173,7 @@ Prices come from a Yahoo Finance address that is not an official API. They can b
 
 ## Privacy
 
-Kavra has no server, account or analytics.
+Kavra has no account. Its small server carries the messages of the shared Telegram bot, takes the ideas you send and counts how many computers use Kavra, without knowing which.
 
 - **Camera.** Off until you turn on lip control. It runs only while the command panel, whisper control, the convert list or the teaching screen is open. Frames are read on your Mac and thrown away; only the lip movements you taught are saved. When you ask for a photo from your phone, one picture goes to your Telegram chat.
 - **Microphone.** On only while you hold right ⌥. Apple's speech recognition turns the whisper into text, on your Mac when it supports your language there and on Apple's servers otherwise. The same recognition reads voice messages you send to the bot and what you say in the live screen; that sound comes from your phone, not from the Mac's microphone, and Kavra does not keep it.
