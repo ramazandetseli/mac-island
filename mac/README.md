@@ -17,7 +17,6 @@ Sit in a library, mouth "find the bug", and Claude Code gets to work. Whisper "o
 - **Tokens.** Today's and this week's tokens for every AI coding tool on your Mac: Claude Code, Codex, Antigravity, Cursor, OpenCode, Copilot and Gemini CLI. The count sits next to the notch while something is running, and in the panel when you rest the pointer on the notch.
 - **Black hole.** Drag an error, file or screenshot onto the notch and get a ready prompt on your clipboard.
 - **Convert.** Drop a PDF, document, picture or video on the notch and pick what it should become by mouthing "one", "two" or "three", or with a click.
-- **Study.** Drop your lecture notes and the notch quizzes you on them, without a sound.
 - **Music.** What is playing in YouTube, YouTube Music, Spotify, Apple Music or any other app, with buttons in the notch and two lip commands: "next song" and "stop the music".
 - **What is left.** The share of your Claude, Codex and Antigravity limits that is still free, next to the closed notch, with each app's own icon.
 - **Your week as a picture.** Seven buildings at night, one for each day, where every lit window is a number of tokens. Press the share button above the week in the panel, or **My week** on your phone. It shows numbers and tool names only, no projects and no prompts.
@@ -41,7 +40,7 @@ bash build.sh
 
 Or double-click `start.command`. If you build often, run `certificate.command` once instead: it adds a self-signed certificate named Kavra Local to your keychain, so macOS keeps Kavra's permissions after each build. Any program running as you could sign itself with it, so delete it in Keychain Access when you stop building. On a Mac without a notch, Kavra shows as a black pill at the top of the screen. The interface is in English or Turkish, depending on your system language.
 
-Then click the round icon in the menu bar and turn on **Control the Mac with lips and whispers**. macOS asks for the Camera, Microphone, Speech Recognition and Accessibility permissions.
+Then click the round icon in the menu bar, open **Settings**, and turn on **Control the Mac with lips and whispers** on the page **Lips and whispers**. macOS asks for the Camera, Microphone, Speech Recognition and Accessibility permissions.
 
 ## Lips
 
@@ -75,7 +74,7 @@ These checks go by the words on a button, so they can miss one. Watch the notch 
 
 A saved task asks once, before it starts, if any of its steps is risky. If the screen looks different from last time, the AI takes over and the usual checks apply.
 
-Whisper control uses Claude Sonnet, or Opus if you pick **Use the strongest model**. Without Claude Code it uses Codex or Gemini CLI. This uses your plan.
+Whisper control uses Claude Sonnet. Without Claude Code it uses Codex or Gemini CLI. This uses your plan.
 
 ## Convert
 
@@ -87,7 +86,7 @@ Whisper control uses Claude Sonnet, or Opus if you pick **Use the strongest mode
 | Pictures, HEIC included | PDF, JPG or PNG, the text in the picture |
 | Videos and screen recordings | GIF for a README, smaller MP4 |
 
-The new file lands next to the original, which is never changed or overwritten. Everything happens on your Mac and no file is uploaded, except for the two choices marked **AI**: study questions and translation send the document's text to your AI tool and use your plan.
+The new file lands next to the original, which is never changed or overwritten. Everything happens on your Mac and no file is uploaded, except for the choice marked **AI**: translation sends the document's text to your AI tool and uses your plan.
 
 - **PDF to Word keeps the text, not the layout.** Font sizes, bold and italic survive. Pictures, tables and columns do not. Scanned pages are read with Apple's text recognition; check the result.
 - **Office files to PDF** go through Pages, Keynote or Numbers, or LibreOffice if you have it. macOS asks once for permission to control them. Without any of them, a text document is still turned into a PDF, without its pictures and page design.
@@ -97,15 +96,14 @@ The new file lands next to the original, which is never changed or overwritten. 
 
 In Finder you can also select a file, tap right ⌥ and mouth "convert this".
 
-## Music, focus and shelf
+## Music and shelf
 
 - **Music** shows whatever macOS itself lists as now playing, browser tabs included. The buttons act like the media keys on your keyboard and need the Accessibility permission. "Next" works where the site offers it: always in YouTube Music, mostly only in playlists on YouTube. Kavra reads this through a part of macOS that Apple does not document, so an update can break it; Spotify and Apple Music then still work on their own. The lip commands appear only while something is playing or one of those two apps is open; to add "previous song", use `{ "say": "previous song", "action": "music back" }`.
-- **Focus** learns how you hold your head in the first five seconds, so look at the screen when you press **Focus, 25 min**. It cannot tell a phone from a notebook: press **I'm taking notes** to turn the camera off and keep the timer. Automatic code questions wait until you finish. This part is experimental.
 - **The shelf** remembers where files are, it does not move or copy them. A file leaves the shelf when you drop it somewhere, and the original stays where it was. It holds up to 20 files.
 
 ## Answer Claude Code
 
-Turn on **Answer Claude Code from the notch** in the menu bar, or press **Connect Claude Code** when Kavra starts for the first time. From then on the notch opens when Claude Code in your terminal asks for permission or has a question.
+Turn on **Answer Claude Code from the notch** in the settings, or press **Connect Claude Code** when Kavra starts for the first time. From then on the notch opens when Claude Code in your terminal asks for permission or has a question.
 
 - You see the whole command or change before you press **Allow**. A command that can delete files is marked in red and needs a second press. This check knows the usual ways to delete, not all of them, so still read what you allow.
 - The terminal asks at the same time. The first answer counts, and the other question goes away. **Answer in the terminal** closes only the notch.
@@ -114,7 +112,7 @@ Turn on **Answer Claude Code from the notch** in the menu bar, or press **Connec
 
 ## Taps beside the trackpad
 
-Tap the metal to the left or right of the trackpad once, twice or three times. Choose **Tap beside the trackpad…** in the menu bar to pick what each does: music, volume, switching windows, copy and paste, Enter or Esc in an AI tool, opening an app, or one of your own commands.
+Tap the metal to the left or right of the trackpad once, twice or three times. Open the page **Taps** in the settings to pick what each does: music, volume, switching windows, copy and paste, Enter or Esc in an AI tool, opening an app, or one of your own commands.
 
 Kavra feels the taps with the motion sensor inside MacBooks with an M2 chip or newer. Apple does not document this sensor, so an update can break it, and it was tuned on one MacBook Air M2, on a desk and on a monitor arm. Taps count only while the Mac stands still: on your lap or while you carry it they are off, and they come back a few seconds after you put it down. The readings are used on the spot and never saved. Kavra listens only while this is turned on, and ignores taps right after you type or click.
 
@@ -125,6 +123,8 @@ Choose **Connect my phone…** in the menu bar. Press **Connect**, scan the code
 The messages pass through a [small server](../relay/README.md) that does not store them, but whoever runs it could in theory read them or send some in your name. If you do not want that, press **Use my own bot**: you make a free Telegram bot, copy its key, and the Mac asks Telegram directly, without that server. Such a bot may do everything from the start.
 
 Nothing on your Mac can be reached from outside, except while you use the live screen.
+
+Write `/features` to see what the chosen computer can do. What it cannot do has a lock 🔒 in the buttons, and pressing it says why: not allowed, a missing permission, or a feature that only the other system has. `/language` changes the language of the bot, only for you.
 
 - **Anything you write** is copied to the Mac's clipboard, ready to paste. A long message that Telegram splits arrives in parts, and only the last part stays.
 - **Start with `/job`** and what you want, or press **Give it to Claude as a job** under a message, then pick a project. Claude Code works there and can edit files in that folder. Anything else it needs permission for, such as running a script, comes to your phone with **Allow** and **Refuse**. No answer means no. A script you allow can still change or delete files inside the project, so read it first; that is what Undo is for.
@@ -157,7 +157,7 @@ Press **Live screen** in the chat to watch your Mac and use it by touch.
 
 The bar has the same moves as buttons, a trackpad mode, a keyboard with ⌘ ⌃ ⌥ ⇧, your Claude jobs, and a button that turns the picture sideways.
 
-It needs Screen Recording and Accessibility permission, and an unlocked Mac. **Keep the screen on for my phone** in the menu stops the Mac from locking by itself; anyone near the Mac can then use it.
+It needs Screen Recording and Accessibility permission, and an unlocked Mac. **Keep the screen on** in the settings, on the page **Phone**, stops the Mac from locking by itself; anyone near the Mac can then use it.
 
 Tap the **microphone** to speak instead of type: your words appear in the writing box, or in the job box when the jobs list is open. Telegram asks for the phone's microphone the first time.
 
@@ -165,15 +165,7 @@ The picture travels through a Cloudflare Quick Tunnel, a free service meant for 
 
 ## Prices
 
-Turn on **Show prices** in the menu bar, then open the notch. Choose **Edit price list…** to pick up to eight symbols, as Yahoo Finance writes them:
-
-```json
-[
-  { "name": "Dollar", "symbol": "USDTRY=X" },
-  { "name": "Turkish Airlines", "symbol": "THYAO.IS" },
-  { "name": "Apple", "symbol": "AAPL" }
-]
-```
+Turn on **Prices** in the settings, then open the notch. The list is under the switch: up to eight, each with a name and the symbol that Yahoo Finance uses, such as `USDTRY=X`, `THYAO.IS` or `AAPL`.
 
 `GRAM-GOLD-TRY` is the price of a gram of pure gold in lira, worked out from the ounce price and the dollar. A jeweler's price is different.
 
@@ -183,20 +175,22 @@ Prices come from a Yahoo Finance address that is not an official API. They can b
 
 Kavra has no server, account or analytics.
 
-- **Camera.** Off until you turn on lip answers or lip control, or start a focus session. For lips it runs only while a question, the command panel, whisper control, the convert list or the teaching screen is open. In a focus session it stays on until the end and checks the angle of your head twice a second; you can turn that off in the menu. Frames are read on your Mac and thrown away; only the lip movements you taught are saved. When you ask for a photo from your phone, one picture goes to your Telegram chat.
+- **Camera.** Off until you turn on lip control. It runs only while the command panel, whisper control, the convert list or the teaching screen is open. Frames are read on your Mac and thrown away; only the lip movements you taught are saved. When you ask for a photo from your phone, one picture goes to your Telegram chat.
 - **Microphone.** On only while you hold right ⌥. Apple's speech recognition turns the whisper into text, on your Mac when it supports your language there and on Apple's servers otherwise. The same recognition reads voice messages you send to the bot and what you say in the live screen; that sound comes from your phone, not from the Mac's microphone, and Kavra does not keep it.
 - **Your screen.** During whisper control, the text and button names of the window in front, including open documents, messages or terminal output, go to the AI tool with every step. Do not use it on windows you would not want to share.
-- **Your documents.** Dropping a file sends nothing. Study questions and translation send its text to your AI tool, only when you pick them.
+- **Your documents.** Dropping a file sends nothing. Translation sends its text to your AI tool, only when you pick it.
 - **Your phone.** Off until you connect it. The bot answers only the one Telegram account that scanned the code. What you write, the answers, permission requests and screenshots pass through Telegram, whose bot chats are not end-to-end encrypted. With the shared bot they also pass through its [server](../relay/README.md). Whoever holds your unlocked phone can use your Mac, so lock both. The bot's key is kept in a file only your user can read. During the live screen, the picture and your touches pass through Cloudflare, which could technically see them.
 - **Accessibility.** Needed to notice the ⌥ key, read the window and type for you. No keystrokes are stored.
 
 ## Tokens
 
-**Left** is the share of a limit you can still use. The notch shows the smaller one of your 5 hour and weekly limits, amber under 25% and red under 10%. Hover over a tool in the panel to see both. At 20% and again at 5% the notch and your phone tell you, and once more when the limit is back. Turn all of this off with **Show what is left of my AI limits in the notch**.
+The numbers come from the logs that coding tools keep on this Mac: Claude Code in the terminal, in an editor or in the Claude app, and the tasks that the Claude app runs on this Mac. Chats and work in the cloud leave no count here, so they add no tokens; they only lower what is left.
+
+**Left** is the share of a limit you can still use. The notch shows the smaller one of your 5 hour and weekly limits, amber under 25% and red under 10%. Hover over a tool in the panel to see both. At 20% and again at 5% the notch and your phone tell you, and once more when the limit is back. Turn all of this off with **What is left of my limits** in the settings.
 
 - **Claude**: from Claude Code's own `/usage` command, every 5 to 10 minutes. Chats in the Claude app count too. Claude Code has to be installed and signed in.
 - **Codex**: from the limits in its own session logs, so it is as fresh as your last turn.
-- **Antigravity**: off until you turn on **Antigravity limit too** in the menu. Kavra then adds a small helper to Antigravity as a [sidecar](https://antigravity.google/docs/sidecars) in `~/.gemini/config/sidecars/kavra-quota` and switches it on in `~/.gemini/config/config.json`, after saving a backup. Antigravity starts the helper and gives it access to its own local server; the helper asks for the quota once a minute and stores only the percentages. The notch shows the Gemini limit. This call is not documented by Google and can stop working.
+- **Antigravity**: off until you turn it on in the settings, on the page **AI tools**. Kavra then adds a small helper to Antigravity as a [sidecar](https://antigravity.google/docs/sidecars) in `~/.gemini/config/sidecars/kavra-quota` and switches it on in `~/.gemini/config/config.json`, after saving a backup. Antigravity starts the helper and gives it access to its own local server; the helper asks for the quota once a minute and stores only the percentages. The notch shows the Gemini limit. This call is not documented by Google and can stop working.
 - **Cursor, OpenCode and Copilot** keep no limit on this Mac that Kavra can read, so they show a dash.
 
 The other columns count only tools that keep logs on this Mac. The Claude app does not write its token counts, so a chat there changes only what is left.

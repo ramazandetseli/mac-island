@@ -1,3 +1,23 @@
+# 0.25.0
+
+## English
+
+- Choose English or Turkish in the settings. The bot has a language of its own: write /language to it.
+- The bot shows what the chosen computer can do. What it cannot do has a lock, and pressing it says why.
+- Mac: a settings window in place of the long menu, and Kavra can open when the Mac starts. The focus timer and the study questions are gone.
+- Windows: give Claude Code a job from your phone, allow each command there, undo the job, and get files from the shelf.
+- Windows laptops: battery, network and sound on the Kavra bar, less work on the battery, and no sleep in the middle of a job.
+- Kavra looks for new versions every 6 hours and after sleep. Tokens of the tasks in the Claude app count too.
+
+## Türkçe
+
+- Dili ayarlardan seç: Türkçe ya da İngilizce. Botun dili ayrı, ona /dil yaz.
+- Bot, seçili bilgisayarın yapabildiklerini gösterir. Yapamadıkları kilitli durur, basınca nedenini söyler.
+- Mac: uzun menünün yerine ayar penceresi geldi, Kavra Mac açılınca başlayabiliyor. Odak sayacı ve ders soruları kalktı.
+- Windows: telefondan Claude Code'a iş ver, her komuta oradan izin ver, işi geri al, raftaki dosyaları iste.
+- Windows laptop: Kavra barında pil, internet ve ses var. Pildeyken daha az çalışır, iş sürerken uyumaz.
+- Kavra yeni sürüme 6 saatte bir ve uykudan sonra bakar. Claude uygulamasındaki görevlerin token'ı da sayılır.
+
 # 0.24.0
 
 ## English
