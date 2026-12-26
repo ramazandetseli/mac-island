@@ -8,22 +8,13 @@ enum CameraProblem {
 
 final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     var seen: (Mouth?) -> Void = { _ in }
-    var tilted: (Double?) -> Void = { _ in }
     var failed: (CameraProblem) -> Void = { _ in }
 
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "kavra.camera", qos: .userInitiated)
     private let request = VNDetectFaceLandmarksRequest()
-    private let pose: VNDetectFaceRectanglesRequest = {
-        let request = VNDetectFaceRectanglesRequest()
-        request.revision = VNDetectFaceRectanglesRequestRevision3
-        return request
-    }()
     private var ready = false
     private var reading = false
-    private var glancing = false
-    private var glanced = 0.0
-    private var wanted: Bool { reading || glancing }
 
     func start() {
         open { self.reading = true }
@@ -33,18 +24,14 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         close { self.reading = false }
     }
 
-    func glance(_ on: Bool) {
-        if on { open { self.glancing = true } } else { close { self.glancing = false } }
-    }
-
     private func open(_ change: @escaping () -> Void) {
         queue.async(execute: change)
         AVCaptureDevice.requestAccess(for: .video) { granted in
             self.queue.async {
-                guard self.wanted else { return }
+                guard self.reading else { return }
                 guard granted else { return self.report(.denied) }
                 guard self.ready || self.prepare() else { return self.report(.missing) }
-                if self.wanted, !self.session.isRunning { self.session.startRunning() }
+                if self.reading, !self.session.isRunning { self.session.startRunning() }
             }
         }
     }
@@ -52,7 +39,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private func close(_ change: @escaping () -> Void) {
         queue.async {
             change()
-            if !self.wanted, self.session.isRunning { self.session.stopRunning() }
+            if !self.reading, self.session.isRunning { self.session.stopRunning() }
         }
     }
 
@@ -76,16 +63,8 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard wanted, let image = CMSampleBufferGetImageBuffer(buffer) else { return }
+        guard reading, let image = CMSampleBufferGetImageBuffer(buffer) else { return }
         let time = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(buffer))
-        if glancing, abs(time - glanced) >= 0.5 {
-            glanced = time
-            try? VNImageRequestHandler(cvPixelBuffer: image, options: [:]).perform([pose])
-            let face = pose.results?.max { $0.boundingBox.width < $1.boundingBox.width }
-            let tilt = face?.pitch?.doubleValue
-            if face == nil || tilt != nil { DispatchQueue.main.async { self.tilted(tilt) } }
-        }
-        guard reading else { return }
         let size = CGSize(width: CVPixelBufferGetWidth(image), height: CVPixelBufferGetHeight(image))
         try? VNImageRequestHandler(cvPixelBuffer: image, options: [:]).perform([request])
         let face = request.results?.max { $0.boundingBox.width < $1.boundingBox.width }
@@ -121,8 +100,6 @@ final class LipReader: ObservableObject {
     var said: (String) -> Void = { _ in }
     var progressed: (Double) -> Void = { _ in }
     var moved: (Gesture) -> Void = { _ in }
-    var tilted: (Double?) -> Void = { _ in }
-    var blocked: () -> Void = {}
 
     private struct Old: Codable {
         var words: [String]
@@ -150,11 +127,7 @@ final class LipReader: ObservableObject {
             known = Dictionary(zip(old.words, old.samples)) { first, _ in first }
         }
         camera.seen = { [weak self] mouth in self?.see(mouth) }
-        camera.tilted = { [weak self] tilt in self?.tilted(tilt) }
-        camera.failed = { [weak self] problem in
-            self?.problem = problem
-            self?.blocked()
-        }
+        camera.failed = { [weak self] problem in self?.problem = problem }
     }
 
     func missing(_ words: [String]) -> [String] {
@@ -177,10 +150,6 @@ final class LipReader: ObservableObject {
         fresh = nil
         mouth = nil
         speaking = false
-    }
-
-    func glance(_ on: Bool) {
-        camera.glance(on)
     }
 
     func train(_ words: [String], among all: [String]) {

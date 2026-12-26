@@ -130,12 +130,10 @@ import SwiftUI
                 store.working = false
                 store.song = Song(Feed.Line(title: "Bir şarkı adı", artist: "Sanatçı", app: "Google Chrome", playing: true, missing: nil))
             }),
-            ("4-focus", { store.minutes = 18 }),
             ("5-home", {
                 store.mode = .home
             }),
             ("6-home-plain", {
-                store.minutes = 0
                 store.song = nil
             }),
             ("7-peek", {

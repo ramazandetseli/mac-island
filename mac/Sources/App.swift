@@ -282,10 +282,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         music.target = self
         music.state = store.musicOn ? .on : .off
         menu.addItem(music)
-        let head = NSMenuItem(title: L("In focus, warn me when I look down (uses the camera)", "Odakta başım eğilirse uyar (kamera açılır)"), action: #selector(toggleHead), keyEquivalent: "")
-        head.target = self
-        head.state = store.headWanted ? .on : .off
-        menu.addItem(head)
         menu.addItem(.separator())
         if store.remote.paired {
             let phone = NSMenuItem(title: L("Control from my phone", "Telefondan yönet"), action: #selector(togglePhone), keyEquivalent: "")
@@ -386,11 +382,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleMusic() {
         store.toggleMusic()
-    }
-
-    @objc private func toggleHead() {
-        store.headWanted.toggle()
-        if !store.headWanted { store.restHead() }
     }
 
     @objc private func editMarket() {

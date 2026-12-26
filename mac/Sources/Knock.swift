@@ -177,7 +177,7 @@ struct Rhythm {
 }
 
 enum Deed: Equatable {
-    case song(String), volume(Int), keys(String), space(String), notch, focus, whisper, photo, lock, open(String), say(String)
+    case song(String), volume(Int), keys(String), space(String), notch, whisper, photo, lock, open(String), say(String)
 
     init?(_ text: String) {
         let parts = text.split(separator: ":", maxSplits: 1).map(String.init)
@@ -188,7 +188,6 @@ enum Deed: Equatable {
         case "keys": self = .keys(rest)
         case "space": self = .space(rest)
         case "notch": self = .notch
-        case "focus": self = .focus
         case "whisper": self = .whisper
         case "photo": self = .photo
         case "lock": self = .lock
@@ -204,7 +203,7 @@ enum Deed: Equatable {
             (L("Windows", "Pencereler"), ["space:left", "space:right", "space:up", "keys:cmd+tab"]),
             (L("Editing", "Düzenleme"), ["keys:cmd+c", "keys:cmd+v", "keys:cmd+z", "keys:cmd+s", "photo"]),
             (L("AI tools", "Yapay zeka"), ["keys:return", "keys:escape", "whisper"]),
-            ("Kavra", ["notch", "focus", "lock"]),
+            ("Kavra", ["notch", "lock"]),
         ]
     }
 
@@ -218,7 +217,7 @@ enum Deed: Equatable {
             "keys:cmd+tab": ("Last app", "Önceki uygulama"), "keys:cmd+c": ("Copy", "Kopyala"), "keys:cmd+v": ("Paste", "Yapıştır"), "keys:cmd+z": ("Undo", "Geri al"), "keys:cmd+s": ("Save", "Kaydet"),
             "photo": ("Copy a part of the screen", "Ekrandan parça kopyala"), "keys:return": ("Press Enter", "Enter'a bas"), "keys:escape": ("Press Esc", "Esc'ye bas"),
             "whisper": ("Whisper control", "Fısıltıyla yönet"), "notch": ("Open the notch", "Çentiği aç"),
-            "focus": ("Start focus, 25 min", "Odaklan, 25 dk"), "lock": ("Lock the Mac", "Mac'i kilitle"),
+            "lock": ("Lock the Mac", "Mac'i kilitle"),
         ]
         return names[text].map { L($0.0, $0.1) } ?? text
     }

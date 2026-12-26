@@ -26,7 +26,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
     <key>LSUIElement</key><true/>
     <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSCameraUsageDescription</key><string>Kavra reads your lips while a question or a panel is open, and sees if you look down while you focus. A photo goes to your own Telegram chat only when you press Selfie or Photo of the screen on your phone.</string>
+    <key>NSCameraUsageDescription</key><string>Kavra reads your lips while a question or a panel is open. A photo goes to your own Telegram chat only when you press Selfie or Photo of the screen on your phone.</string>
     <key>NSAppleEventsUsageDescription</key><string>Kavra shows and controls your music, asks Finder which file you selected, and asks Pages, Keynote or Numbers to export it.</string>
     <key>NSMicrophoneUsageDescription</key><string>Kavra listens only while you hold the right Option key.</string>
     <key>NSSpeechRecognitionUsageDescription</key><string>Kavra turns what you whisper, or say from your phone, into text.</string>

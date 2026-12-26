@@ -136,11 +136,11 @@ struct Wings: View {
             .frame(maxWidth: closed ? nil : .infinity, alignment: .leading)
             Spacer(minLength: store.notch.width)
             HStack(spacing: 0) {
-                if home ? store.focusing || badges.isEmpty : !closed || store.counts {
+                if home ? badges.isEmpty : !closed || store.counts {
                     Text(corner)
                         .font(.system(size: closed ? 11 : 13, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(store.focusing ? Color.ice : Color.light)
+                        .foregroundStyle(Color.light)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(width: closed ? store.notch.height + 1 : nil)
@@ -179,7 +179,6 @@ struct Wings: View {
             if pages > 1 { return "\(store.doorPage + 1)/\(pages)" }
             return store.asks.count > 1 ? L("\(store.asks.count - 1) more", "\(store.asks.count - 1) tane daha") : ""
         }
-        if store.focusing { return L("\(store.minutes) min", "\(store.minutes) dk") }
         if store.mode == .closed, !store.counts { return "" }
         return store.snapshot.total == 0 ? "" : short(store.snapshot.total, turkish: turkish)
     }
@@ -267,7 +266,6 @@ struct HomeView: View {
             if store.marketOn { MarketView(store: store) }
             if let song = store.showsSong { SongView(store: store, song: song) }
             if !store.shelf.isEmpty { ShelfView(store: store) }
-            if store.focusing { FocusView(store: store) }
         }
         .padding(.horizontal, 22)
         .padding(.top, 12)
@@ -369,31 +367,6 @@ struct SongView: View {
         }
         .buttonStyle(.plain)
         .help(name)
-    }
-}
-
-struct FocusView: View {
-    @ObservedObject var store: Store
-
-    var body: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.light).lineLimit(1)
-                Text(store.headOn
-                    ? L("Camera on. I warn you if you look down for 30 seconds.", "Kamera açık. Başın 30 saniye eğik kalırsa uyarırım.")
-                    : L("Camera off, only the timer runs.", "Kamera kapalı, sadece sayaç çalışıyor."))
-                    .font(.system(size: 11)).foregroundStyle(Color.dim).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            Spacer(minLength: 0)
-            if store.headOn { Button(L("I'm taking notes", "Not alıyorum")) { store.restHead() }.buttonStyle(Pill(strong: false)) }
-            Button(L("Stop", "Bitir")) { store.endFocus() }.buttonStyle(Pill(strong: false))
-        }
-        .frame(height: 34)
-    }
-
-    private var title: String {
-        let left = L("Focus: \(store.minutes) min left", "Odak: \(store.minutes) dakika kaldı")
-        return store.slips == 0 ? left : left + L(", drifted \(store.slips)x", ", \(store.slips) kez daldın")
     }
 }
 

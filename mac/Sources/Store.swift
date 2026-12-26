@@ -154,15 +154,6 @@ final class Store: ObservableObject {
     }
     @Published var canShelve = false
     @Published var overShelf = false
-    @Published var minutes = 0
-    @Published var slips = 0
-    @Published var headOn = false
-    @Published var headWanted = UserDefaults.standard.object(forKey: "headWanted") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(headWanted, forKey: "headWanted") }
-    }
-    private var focus: Focus?
-    private var nudge = -1
-    var focusing: Bool { minutes > 0 }
     var showsSong: Song? { musicOn ? song : nil }
     @Published var copied = false
     private var offered: [URL] = []
@@ -222,8 +213,6 @@ final class Store: ObservableObject {
         lips.moved = { [weak self] gesture in
             self?.hear(LipReader.quiz[gesture == .nod ? 4 : 3])
         }
-        lips.tilted = { [weak self] tilt in self?.look(tilt) }
-        lips.blocked = { [weak self] in self?.loseCamera() }
         jukebox.changed = { [weak self] song in
             withAnimation(.easeOut(duration: 0.2)) { self?.song = song }
             self?.refit()
@@ -256,9 +245,9 @@ final class Store: ObservableObject {
 
 
     var wing: CGFloat { notch.height + 26 }
-    var lively: Bool { watched || working || converting || quiz != nil || focusing || showsSong?.playing == true }
+    var lively: Bool { watched || working || converting || quiz != nil || showsSong?.playing == true }
     var resting: Bool { mode == .closed && !lively && badges.isEmpty }
-    var counts: Bool { focusing || badges.count == 1 || (badges.isEmpty && lively) }
+    var counts: Bool { badges.count == 1 || (badges.isEmpty && lively) }
     /// The first limit stands left of the notch and the others right of it.
     private func reach(lively: Bool, counts: Bool) -> CGFloat {
         let sign = notch.height + 1
@@ -280,7 +269,7 @@ final class Store: ObservableObject {
 let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloat(snapshot.found.count) * 23 + 110, 120)
             let rows = CGFloat(max(1, (quotes.count + 3) / 4))
             let prices: CGFloat = marketOn ? rows * 40 + 30 : 0
-            let rest: CGFloat = (showsSong == nil ? 0 : 50) + (shelf.isEmpty ? 0 : 68) + (focusing ? 48 : 0)
+            let rest: CGFloat = (showsSong == nil ? 0 : 50) + (shelf.isEmpty ? 0 : 68)
             return CGSize(width: 610, height: notch.height + 34 + rowsOfWork + prices + rest)
         case .quiz: return CGSize(width: 560, height: notch.height + (picked == nil ? 206 : 268) + (lipsOn ? 14 : 0))
         case .hole: return CGSize(width: canShelve && choices.isEmpty ? 580 : 460, height: notch.height + (choices.count > 3 ? 214 : 200))
@@ -586,7 +575,6 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         case .keys(let keys): Command(say: "", keys: keys).stroke.map(Hands.press)
         case .space(let way): _ = touch.perform(.swipe(way))
         case .notch: return change(mode == .home ? .closed : .home)
-        case .focus: if focusing { return } else { startFocus() }
         case .whisper: return startPilot(listening: false)
         case .photo: return DispatchQueue.global(qos: .userInitiated).async { _ = Desk.run("/usr/sbin/screencapture", ["-ic"]) }
         case .lock: return lock()
@@ -836,7 +824,6 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         if mode == .pilot { lips.use(LipReader.quiz) }
         if mode == .listen { lips.use(knownWords) }
         if mode != .pilot { pilot.stop() }
-        lips.glance(focusing && headOn)
         if mode != .pilot { steered = false }
         let needed = mode == .train || mode == .listen || (mode == .pilot && !steered) || choosing || (mode == .quiz && lipsOn)
         guard needed != filming else { return }
@@ -940,65 +927,10 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         if musicOn, mode == .home { jukebox.look() }
     }
 
-    func startFocus() {
-        focus = Focus(start: Date())
-        slips = 0
-        headOn = headWanted
-        notice = nil
-        withAnimation(.easeOut(duration: 0.2)) { minutes = Focus.minutes }
-        refit()
-        syncCamera()
-        if let focus { tick(focus.start) }
-    }
-
-    func endFocus() {
-        focus = nil
-        headOn = false
-        withAnimation(.easeOut(duration: 0.2)) { minutes = 0 }
-        refit()
-        syncCamera()
-    }
-
-    func restHead() {
-        headOn = false
-        syncCamera()
-    }
-
-    private func tick(_ start: Date) {
-        guard let focus, focus.start == start else { return }
-        let left = focus.left(at: Date())
-        guard left > 0 else {
-            let text = slips == 0
-                ? L("25 minutes done. Take a break.", "25 dakika bitti. Biraz ara ver.")
-                : L("25 minutes done, drifted \(slips)x. Take a break.", "25 dakika bitti, \(slips) kez daldın. Ara ver.")
-            endFocus()
-            return tell(text)
-        }
-        if (left + 59) / 60 != minutes { minutes = (left + 59) / 60 }
-        later(1) { self.tick(start) }
-    }
-
     private func tell(_ text: String) {
         if mode == .closed || mode == .peek { return show(.note(text), for: 12) }
         if mode == .home { return notice = text }
         later(3) { self.tell(text) }
-    }
-
-    private func look(_ tilt: Double?) {
-        guard headOn, let event = focus?.look(tilt, at: Date()) else { return }
-        slips = focus?.slips ?? 0
-        if event == .slipped, mode == .closed || mode == .peek {
-            show(.note(L("On your phone? Back to the screen.", "Telefona mı daldın? Ekrana dön.")), for: 10)
-            nudge = step
-        } else if event == .returned, mode == .peek, nudge == step {
-            change(.closed)
-        }
-    }
-
-    private func loseCamera() {
-        guard focusing, headOn else { return }
-        restHead()
-        tell(L("No camera, only the timer runs.", "Kamera yok, sadece sayaç çalışıyor."))
     }
 
     func aim(shelf: Bool) {
