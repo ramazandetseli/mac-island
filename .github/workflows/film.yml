@@ -33,6 +33,7 @@ jobs:
         if: always()
         with: { name: windows, path: film/out }
   mac:
+    if: false
     runs-on: macos-latest
     timeout-minutes: 30
     defaults: { run: { working-directory: film } }

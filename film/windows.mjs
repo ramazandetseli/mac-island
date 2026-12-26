@@ -41,7 +41,7 @@ await fetch(base)
 console.log(spawnSync("powershell", ["-NoProfile", "-Command", "Set-DisplayResolution -Width 1280 -Height 800 -Force"], { encoding: "utf8" }).stderr?.slice(0, 200))
 await nap(2500); const [wide, high] = (await hand("size")).split(" ").map(Number); console.log("screen", wide, high)
 spawnSync("powershell", ["-NoProfile", "-Command", "Get-ChildItem \"$env:PUBLIC/Desktop\",\"$env:USERPROFILE/Desktop\" -Filter *.lnk | Remove-Item -Force; Get-ChildItem \"$env:ProgramData/Microsoft/Windows/Start Menu/Programs\",\"$env:APPDATA/Microsoft/Windows/Start Menu/Programs\" -Recurse -Include Python*,IDLE*,R*,Blend*,*Private*,*MozillaMaint* | Remove-Item -Force -Recurse"]); await hand("wall", resolve("wall.png")); await hand("clear"); await nap(1500)
-const notes = spawn("notepad.exe", { detached: true, stdio: "ignore" }); notes.unref(); await nap(2500); await hand("clear"); await nap(800)
+spawnSync("taskkill", ["/IM", "notepad.exe", "/F"]); const notes = spawn("notepad.exe", { detached: true, stdio: "ignore" }); notes.unref(); await nap(2500); await hand("clear"); await nap(800)
 const kavra = spawn(program, { env, stdio: "ignore" }); await is(now => now.pill?.join().includes("64"), "the limit", 60000); await nap(4000); await hand("glide", wide * .5, high * .45, 200); await nap(1200)
 
 const scene = async (name, act) => {
@@ -84,7 +84,7 @@ const link = said.findLast(one => JSON.stringify(one.body?.reply_markup ?? "").i
 if (link) {
   const opened = () => { const fields = { auth_date: String(Math.floor(Date.now() / 1000)), query_id: "AA", user: JSON.stringify({ id: 11, first_name: "Ann" }) }, text = "123456789:WebAppData\n" + Object.keys(fields).sort().map(name => `${name}=${fields[name]}`).join("\n"); return new URLSearchParams({ ...fields, signature: sign(null, Buffer.from(text), seal.privateKey).toString("base64url"), hash: "0".repeat(64) }).toString() }
   const { chromium } = createRequire(new URL("../windows/check/check.mjs", import.meta.url))("playwright-core")
-  hand("open"); await nap(1500)
+  await reach(() => item("notepad").at, 500); await click(); await nap(1500); await hand("glide", wide * .5, high * .3, 300)
   const browser = await chromium.launch({ channel: "msedge" }), page = await browser.newPage({ viewport: { width: 400, height: 660 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })
   await page.route("https://telegram.org/**", route => route.fulfill({ contentType: "text/javascript", body: `window.Telegram = { WebApp: { initData: ${JSON.stringify(opened())}, ready() {}, expand() {}, onEvent() {}, isVersionAtLeast: () => false } }` }))
   await page.goto(link); const seen = await page.waitForFunction(() => typeof picture !== "undefined" && picture && wide > 0, null, { timeout: 25000 }).then(() => true, () => false); console.log("live", seen); await nap(1500)
@@ -94,7 +94,7 @@ if (link) {
   try {
     await nap(1200); const island = item("island").at; let at = await place(island[0] / wide, island[1] / high); console.log("tap", at); await page.touchscreen.tap(...at); await nap(2600)
     at = await place(.5, .25); await page.touchscreen.tap(...at); await nap(1000); await page.locator("#board").click(); await nap(1200)
-    for (const letter of say("Written from my phone", "Telefonumdan yazdım")) { await page.locator("#text").press(letter === " " ? "Space" : letter).catch(() => {}); await nap(30) }
+    for (const letter of say("Written from my phone", "Telefonumdan yazdım")) { await page.keyboard.insertText(letter); await nap(40) }
     await nap(500); await page.locator("#put").click(); await nap(2600)
   } catch (trouble) { console.log("::warning::live: " + trouble.stack) }
   on = false; await shooting; await browser.close()

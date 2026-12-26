@@ -12,9 +12,12 @@ public static class Hand {
   public struct P { public int X, Y; }
   public static void Glide(int x, int y, int time) {
     P from; GetCursorPos(out from); var clock = System.Diagnostics.Stopwatch.StartNew();
-    while (clock.ElapsedMilliseconds < time) { double t = (double)clock.ElapsedMilliseconds / time; t = t * t * (3 - 2 * t); SetCursorPos((int)(from.X + (x - from.X) * t), (int)(from.Y + (y - from.Y) * t)); Thread.Sleep(8); }
-    SetCursorPos(x, y);
+    while (clock.ElapsedMilliseconds < time) { double t = (double)clock.ElapsedMilliseconds / time; t = t * t * (3 - 2 * t); Go((int)(from.X + (x - from.X) * t), (int)(from.Y + (y - from.Y) * t)); Thread.Sleep(8); }
+    Go(x, y); SetCursorPos(x, y);
   }
+  // As a real mouse does it. Windows hides the arrow of a computer that has never seen one.
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int what);
+  static void Go(int x, int y) { mouse_event(0x8001, (int)((x * 65536L + 32768) / GetSystemMetrics(0)), (int)((y * 65536L + 32768) / GetSystemMetrics(1)), 0, UIntPtr.Zero); }
 }
 "@
 [void][Hand]::SetProcessDPIAware(); $none = [UIntPtr]::Zero
