@@ -108,15 +108,21 @@ pub struct Font {
     pub weight: i32,
     pub side: Side,
     pub wrap: bool,
+    /// Every letter is equally wide, for code.
+    pub code: bool,
 }
 
 pub fn font(size: f32, weight: i32) -> Font {
-    Font { size, weight, side: Side::Left, wrap: false }
+    Font { size, weight, side: Side::Left, wrap: false, code: false }
 }
 
 impl Font {
     pub fn side(self, side: Side) -> Font {
         Font { side, ..self }
+    }
+
+    pub fn code(self) -> Font {
+        Font { code: true, ..self }
     }
 
     pub fn wrap(self) -> Font {
@@ -181,7 +187,7 @@ pub struct Paint {
     /// How solid everything is that comes next.
     pub fade: f32,
     family: HSTRING,
-    formats: HashMap<(u32, i32, Side, bool), IDWriteTextFormat>,
+    formats: HashMap<(u32, i32, Side, bool, bool), IDWriteTextFormat>,
     pictures: HashMap<(String, u32), ID2D1Bitmap>,
 }
 
@@ -395,12 +401,13 @@ impl Paint {
     }
 
     fn format(&mut self, font: Font) -> Option<IDWriteTextFormat> {
-        let key = ((font.size * 4.0) as u32, font.weight, font.side, font.wrap);
+        let key = ((font.size * 4.0) as u32, font.weight, font.side, font.wrap, font.code);
         if let Some(known) = self.formats.get(&key) {
             return Some(known.clone());
         }
+        let code = HSTRING::from("Consolas");
         unsafe {
-            let format = self.writer.CreateTextFormat(&self.family, None, DWRITE_FONT_WEIGHT(font.weight), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, font.size, w!("")).ok()?;
+            let format = self.writer.CreateTextFormat(if font.code { &code } else { &self.family }, None, DWRITE_FONT_WEIGHT(font.weight), DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, font.size, w!("")).ok()?;
             let side: DWRITE_TEXT_ALIGNMENT = match font.side {
                 Side::Left => DWRITE_TEXT_ALIGNMENT_LEADING,
                 Side::Middle => DWRITE_TEXT_ALIGNMENT_CENTER,

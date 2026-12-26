@@ -6,6 +6,7 @@ compile_error!("Kavra Bar is for Windows. The Mac app is in the mac folder.");
 mod bar;
 mod city;
 mod config;
+mod door;
 mod media;
 mod page;
 mod paint;
@@ -88,6 +89,8 @@ pub struct Kavra {
     pub said: Mutex<Option<String>>,
     /// A job that is done, for the island.
     pub notice: Mutex<Option<String>>,
+    /// What Claude Code asks, the oldest first.
+    pub asks: Mutex<Vec<kavra_core::door::Ask>>,
     /// A newer version that waits for an answer.
     pub offer: Mutex<Option<update::Offer>>,
     pub bar: AtomicIsize,
@@ -133,7 +136,16 @@ pub fn change(act: impl FnOnce(&mut Settings)) {
 
 fn main() {
     let words: Vec<String> = std::env::args().collect();
+    // An older Claude Code does not know the arguments of a helper and starts it without them.
+    if words.len() == 1 && std::env::var_os("CLAUDE_PROJECT_DIR").is_some() && !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+        return door::wait();
+    }
     match words.get(1).map(String::as_str) {
+        Some("--door") => return door::wait(),
+        Some("--leave") => {
+            door::connect(false);
+            return;
+        }
         Some("--guard") => return taskbar::guard(words.get(2).and_then(|id| id.parse().ok()).unwrap_or(0)),
         Some("--restore") => return taskbar::restore(),
         Some("--settings") => return page::run(),
@@ -155,6 +167,7 @@ fn main() {
         println!("{}", phone::invite().unwrap_or("no answer".into()));
     }
     phone::start();
+    door::start();
     if let Err(trouble) = bar::run() {
         note(&format!("the bar: {trouble}"));
     }

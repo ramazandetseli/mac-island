@@ -29,7 +29,7 @@ fn change(act: impl FnOnce(&mut Settings)) {
 
 #[tauri::command]
 fn begin() -> Value {
-    json!({ "settings": Settings::load(), "version": update::VERSION, "tab": std::env::args().nth(2), "phone": phone::relay().is_some() })
+    json!({ "settings": Settings::load(), "version": update::VERSION, "tab": std::env::args().nth(2), "phone": phone::relay().is_some(), "claude": crate::door::has_claude() })
 }
 
 #[tauri::command]
@@ -123,6 +123,16 @@ fn telegram(link: String) {
     }
 }
 
+/// Claude Code's questions on the island. Says whether its settings could be changed.
+#[tauri::command(async)]
+fn door(on: bool) -> bool {
+    let done = crate::door::connect(on);
+    if done {
+        change(|settings| settings.door = on);
+    }
+    done
+}
+
 #[tauri::command]
 fn quit(app: tauri::AppHandle) {
     tell(WM_CLOSE);
@@ -138,7 +148,7 @@ pub fn run() {
     let port = std::env::var("KAVRA_CHECK_PORT").ok().and_then(|port| port.parse::<u16>().ok()).map(|port| format!(" --remote-debugging-port={port}")).unwrap_or_default();
     let build = tauri::Builder::default()
         .manage(Known::default())
-        .invoke_handler(tauri::generate_handler![begin, save, all_apps, icon, pin, site, look, phone_now, phone_connect, phone_allow, phone_forget, telegram, quit])
+        .invoke_handler(tauri::generate_handler![begin, save, all_apps, icon, pin, site, look, door, phone_now, phone_connect, phone_allow, phone_forget, telegram, quit])
         .setup(move |app| {
             let window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
                 .title(title)

@@ -1,5 +1,6 @@
 pub mod antigravity;
 pub mod dock;
+pub mod door;
 pub mod limits;
 pub mod logs;
 pub mod opencode;

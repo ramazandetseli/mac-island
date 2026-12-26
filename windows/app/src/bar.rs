@@ -3,6 +3,7 @@ use crate::config::{folder, home, note, Pin, Settings};
 use crate::paint::{font, Area, Colour, Font, Ink, Paint, Pixels, Side, Step, AMBER, DIM, EMBER, ICE, LIGHT};
 use crate::words::{self, l};
 use crate::{city, lock, media, news, phone, shell, taskbar, update, watch, App, Facts, Stage, Window, KAVRA, LOOK, NEWS, PHONE, SETTINGS};
+use kavra_core::door::{Answer, Ask};
 use kavra_core::dock::{Kind, Lens, Row, Shape, Spring};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -38,6 +39,8 @@ enum Event {
     Lost,
     Menu,
     Middle,
+    /// The wheel: lines up or down.
+    Wheel(i32),
     Tick(usize),
     News,
     Settings,
@@ -61,6 +64,7 @@ unsafe extern "system" fn hear(window: HWND, message: u32, first: WPARAM, second
         WM_CAPTURECHANGED => Event::Lost,
         WM_RBUTTONUP => Event::Menu,
         WM_MBUTTONUP => Event::Middle,
+        WM_MOUSEWHEEL => Event::Wheel(-i32::from((first.0 >> 16) as i16) / 40),
         WM_TIMER => Event::Tick(first.0),
         WM_SETTINGCHANGE | WM_TIMECHANGE => Event::Theme,
         WM_DISPLAYCHANGE | WM_DPICHANGED => {
@@ -124,12 +128,20 @@ pub enum Act {
     /// The next page of the tour.
     Next,
     Phone,
+    /// Claude Code's questions on the island, from the tour.
+    Connect,
     /// The tour again, from its first page.
     Tour,
     /// The phone page of the settings.
     Connection,
     /// Turns a feature on or off, by the name it has in the settings.
     Flip(&'static str),
+    Allow,
+    Refuse,
+    /// Leaves the question to the terminal.
+    Terminal,
+    Choose(usize),
+    Chosen,
     /// Never offer this version again.
     Skip,
     Quit,
@@ -184,6 +196,7 @@ pub struct Bar {
     pub said: Option<String>,
     pub offer: Option<update::Offer>,
     notice: Option<String>,
+    pub door: Door,
     light: bool,
 
     pill: Vec<(String, String, Colour)>,
@@ -217,6 +230,19 @@ pub struct Bar {
     busy: bool,
     dirty: bool,
     origin: (f32, f32),
+}
+
+/// What Claude Code asks, and how far the answer is.
+#[derive(Default)]
+pub struct Door {
+    pub asks: Vec<Ask>,
+    pub page: usize,
+    pub ticks: Vec<usize>,
+    /// The person said once that the command may delete.
+    pub sure: bool,
+    pub scroll: usize,
+    replies: serde_json::Map<String, serde_json::Value>,
+    since: Option<Instant>,
 }
 
 struct Look {
@@ -296,6 +322,7 @@ impl Bar {
             said: None,
             offer: None,
             notice: None,
+            door: Door::default(),
             light: shell::light(),
             pill: vec![],
             time: Default::default(),
@@ -385,6 +412,8 @@ impl Bar {
         self.pill.clear();
         if let Some(notice) = &self.notice {
             self.pill.push((String::new(), notice.clone(), ICE));
+        } else if !self.door.asks.is_empty() && !self.panel_open {
+            self.pill.push((String::new(), l("Claude asks", "Claude soruyor").into(), AMBER));
         } else if self.settings.limits {
             for left in self.facts.lefts.iter().take(3) {
                 if let Some(least) = left.least(now) {
@@ -525,6 +554,12 @@ impl Bar {
                     self.act(Act::Launch(key));
                 }
             }
+            Event::Wheel(lines) => {
+                if self.panel_open && !self.door.asks.is_empty() {
+                    self.door.scroll = self.door.scroll.saturating_add_signed(lines as isize);
+                    self.dirty = true;
+                }
+            }
             Event::Tick(CLOCK) => self.tick_clock(),
             Event::Tick(LOW) => self.look_low(),
             Event::Tick(OUTSIDE) => self.outside(),
@@ -552,6 +587,9 @@ impl Bar {
                 let old = std::mem::replace(&mut *lock(&KAVRA.settings), next.clone());
                 if next.autostart != old.autostart {
                     shell::autostart(next.autostart);
+                }
+                if next.door != old.door {
+                    crate::door::stir();
                 }
                 if old.taskbar && !next.taskbar {
                     taskbar::restore();
@@ -587,6 +625,18 @@ impl Bar {
         if let Some(said) = lock(&KAVRA.said).take() {
             self.said = Some(said);
             self.timer(NOTE, 5000);
+        }
+        let asks = lock(&KAVRA.asks).clone();
+        if asks.first() != self.door.asks.first() {
+            let new = asks.first().is_some_and(|ask| !self.door.asks.contains(ask));
+            self.door = Door { asks, since: Some(Instant::now()), ..Door::default() };
+            if self.door.asks.is_empty() {
+                self.open_panel(false);
+            } else if new && !self.panel_open && !KAVRA.full.load(Relaxed) && self.menu.is_none() && !self.settings.welcome {
+                self.open_panel(true);
+            }
+        } else {
+            self.door.asks = asks;
         }
         let free = !self.panel_open && !self.settings.welcome && !KAVRA.full.load(Relaxed) && self.menu.is_none();
         // After a change of the mode the tour waits until the island stands in its new place.
@@ -627,6 +677,49 @@ impl Bar {
             return KAVRA.full.load(Relaxed) || self.stage.away;
         }
         KAVRA.full.load(Relaxed) || self.settings.hide == "always" || self.settings.hide == "covered" && KAVRA.covered.load(Relaxed)
+    }
+
+    /// A button on Claude Code's question.
+    fn answer(&mut self, act: Act) {
+        // Right after it opens, a click was meant for something else.
+        if self.door.since.is_some_and(|since| since.elapsed() < Duration::from_millis(500)) {
+            return;
+        }
+        let Some(ask) = self.door.asks.first().cloned() else { return };
+        let question = ask.questions.get(self.door.page);
+        let answer = match act {
+            Act::Allow if ask.deletes && !self.door.sure => {
+                (self.door.sure, self.door.since, self.dirty) = (true, Some(Instant::now()), true);
+                return;
+            }
+            Act::Allow => Answer { allow: Some(true), answers: None },
+            Act::Refuse => Answer { allow: Some(false), answers: None },
+            Act::Choose(at) if question.is_some_and(|question| question.many) => {
+                let ticks = &mut self.door.ticks;
+                if ticks.contains(&at) { ticks.retain(|tick| *tick != at) } else { ticks.push(at) }
+                self.dirty = true;
+                return;
+            }
+            Act::Choose(_) | Act::Chosen => {
+                if let Act::Choose(at) = act {
+                    self.door.ticks = vec![at];
+                }
+                let Some(question) = question.filter(|_| !self.door.ticks.is_empty()) else { return };
+                self.door.ticks.sort();
+                let labels: Vec<String> = self.door.ticks.iter().filter_map(|at| question.options.get(*at)).map(|option| option.label.clone()).collect();
+                self.door.replies.insert(question.text.clone(), labels.join(", ").into());
+                if self.door.page + 1 < ask.questions.len() {
+                    self.door.page += 1;
+                    self.door.ticks.clear();
+                    self.pointed = None;
+                    self.wake();
+                    return;
+                }
+                Answer { allow: None, answers: Some(self.door.replies.clone()) }
+            }
+            _ => Answer::default(),
+        };
+        crate::door::say(&ask, &answer);
     }
 
     fn decide(&mut self) {
@@ -855,6 +948,9 @@ impl Bar {
         let mode = Some(if self.settings.taskbar { (l("Go back to the Windows taskbar", "Windows çubuğuna dön").into(), Act::Mode(false)) } else { (l("Use the Kavra bar", "Kavra barına geç").into(), Act::Mode(true)) });
         if self.stage.small.is_some() || kind == Kind::Island {
             let mut all = vec![mode, None];
+            if crate::door::has_claude() {
+                all.push(Some((l("Answer Claude Code from here", "Claude Code'a buradan cevap ver").into(), Act::Flip("door"))));
+            }
             for (name, text) in [
                 ("limits", l("Show what is left of my limits", "Kalan limitlerimi göster")),
                 ("music", l("Show music", "Müziği göster")),
@@ -922,7 +1018,10 @@ impl Bar {
             watch::rouse();
             self.watch_outside();
         } else {
-            if self.settings.tour > 0 {
+            if !self.door.asks.is_empty() {
+                // The question waits. A click on the island brings it back.
+                self.arrange();
+            } else if self.settings.tour > 0 {
                 self.settings.tour = 0;
                 crate::change(|settings| settings.tour = 0);
             } else {
@@ -1023,6 +1122,7 @@ impl Bar {
                     news();
                 });
             }
+            Act::Allow | Act::Refuse | Act::Terminal | Act::Choose(_) | Act::Chosen => self.answer(act),
             Act::Update => update::begin(),
             Act::Next => {
                 let last = self.tour_pages();
@@ -1044,7 +1144,21 @@ impl Bar {
                 if name == "music" {
                     watch::rouse();
                 }
+                if name == "door" {
+                    aside(move || {
+                        if !crate::door::connect(on) && on {
+                            crate::change(|settings| settings.door = false);
+                            *lock(&KAVRA.notice) = Some(l("Claude Code's settings did not change", "Claude Code'un ayarı değişmedi").into());
+                            news();
+                        }
+                        crate::door::stir();
+                    });
+                }
                 self.dirty = true;
+            }
+            Act::Connect => {
+                self.act(Act::Next);
+                self.act(Act::Flip("door"));
             }
             Act::Phone => {
                 self.act(Act::Next);
@@ -1439,7 +1553,7 @@ impl Bar {
         let state = serde_json::json!({
             "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
             "name": self.named.is_some(), "menu": self.menu.as_ref().map(|menu| spots(&menu.spots)), "panel": spots(&self.spots), "pill": self.pill.iter().map(|(tool, text, _)| format!("{tool} {text}")).collect::<Vec<_>>(),
-            "said": self.said, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
+            "said": self.said, "ask": self.door.asks.first().map(|ask| &ask.detail), "sure": self.door.sure, "page": self.door.page, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
             "apps": self.apps.iter().map(|app| serde_json::json!({ "key": app.key, "name": app.name, "pinned": app.pinned, "windows": app.windows.len(), "icon": self.icons.get(&app.key).is_some_and(|icon| icon.is_some()) })).collect::<Vec<_>>(),
             "around": self.menu.as_ref().map(|menu| format!("{:?}", menu.kind)), "origin": self.origin,
         });
@@ -1474,7 +1588,7 @@ pub fn title(facts: &Facts, tool: &str) -> String {
     facts.snapshot.rows.iter().find(|row| row.tool == tool).map_or_else(|| tool.to_string(), |row| row.title.clone())
 }
 
-pub const SMALL: Font = Font { size: 12.0, weight: 400, side: Side::Left, wrap: false };
+pub const SMALL: Font = Font { size: 12.0, weight: 400, side: Side::Left, wrap: false, code: false };
 
 /// Games that turn with the mouse hide it.
 fn pointer() -> bool {

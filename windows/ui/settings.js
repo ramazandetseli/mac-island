@@ -1,6 +1,6 @@
 let settings = {}, version = "", tab = "features", found = null
 let pending = null
-let phone = null, code = null, trouble = ""
+let claude = false, phone = null, code = null, trouble = ""
 function save(change) {
   Object.assign(settings, change)
   if (pending) return Object.assign(pending, change)
@@ -32,10 +32,17 @@ const bar = () => [
     flip(L("Start button", "Başlat düğmesi"), "start"), flip(L("Clock", "Saat"), "clock"), flip(L("Names above the icons", "İkonların üstünde ad"), "names"),
 ]
 
+function door() {
+  const input = make("input", { type: "checkbox", "aria-label": L("Answer Claude Code from the island", "Claude Code'a adadan cevap ver") }), note = make("small", {}, L("When it asks for permission or has a question, the answer is one click away. The terminal still asks too. This adds one line to Claude Code's settings, and turning it off takes it out.", "İzin isteyince ya da soru sorunca cevabı adadan verirsin. Terminal de sormaya devam eder. Claude Code'un ayarına bir satır ekler, kapatınca o satırı siler."))
+  input.checked = settings.door
+  input.onchange = async () => { if (!await invoke("door", { on: input.checked })) { input.checked = !input.checked; note.textContent = L("Claude Code's settings file could not be changed. Is it broken or open elsewhere?", "Claude Code'un ayar dosyası değiştirilemedi. Bozuk ya da başka yerde açık olabilir mi?") } else settings.door = input.checked }
+  return make("div", { class: "row" }, make("strong", {}, L("Answer Claude Code from the island", "Claude Code'a adadan cevap ver")), input, note)
+}
 const link = (title, text, act, note) => row(title, make("button", { class: "soft", onclick: act }, text), note)
 
 const pages = {
   features: () => [make("h1", {}, tabs.features), make("p", {}, L("Turn on what you want and off what you do not. The same switches are on the island: right-click it.", "İstediğini aç, istemediğini kapat. Aynı düğmeler adada da var: üstüne sağ tıkla.")),
+    claude && door(),
     flip(L("Show what is left of my limits", "Kalan limitlerimi göster"), "limits", L("Claude's comes from Claude Code's own usage command, Codex's from its logs. Nothing leaves your computer except that command's own request to Anthropic.", "Claude'unki Claude Code'un kendi kullanım komutundan, Codex'inki kendi kayıtlarından gelir. O komutun Anthropic'e sorusu dışında bilgisayarından bir şey çıkmaz.")),
     flip(L("Tell me when a job is done", "İş bitince haber ver"), "done", L("The island says which project is done.", "Hangi projenin bittiği adada yazar.")),
     flip(L("Show music", "Müziği göster"), "music", L("The song and its buttons, in the open island.", "Çalan şarkı ve düğmeleri, ada açılınca görünür.")),
@@ -119,4 +126,4 @@ async function look() {
 }
 setInterval(() => { if (tab === "phone" && document.visibilityState === "visible") look() }, 1500)
 listen("settings", event => { const other = JSON.stringify(event.payload) !== JSON.stringify(settings); if (other && !document.activeElement?.matches("input[type=range], input[type=color]")) { settings = event.payload; render() } })
-invoke("begin").then(first => { settings = first.settings; version = first.version; if (!first.phone) delete tabs.phone; if (tabs[first.tab]) tab = first.tab; look(); render() })
+invoke("begin").then(first => { settings = first.settings; version = first.version; claude = first.claude; if (!first.phone) delete tabs.phone; if (tabs[first.tab]) tab = first.tab; look(); render() })

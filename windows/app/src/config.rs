@@ -30,6 +30,8 @@ pub struct Settings {
     pub music: bool,
     /// The island says when a job is done.
     pub done: bool,
+    /// Claude Code's questions open on the island.
+    pub door: bool,
     /// Kavra takes the place of the Windows taskbar. Otherwise it is only an island on it.
     pub taskbar: bool,
     pub autostart: bool,
@@ -63,6 +65,7 @@ impl Default for Settings {
             limits: true,
             music: true,
             done: true,
+            door: false,
             taskbar: false,
             autostart: false,
             welcome: true,
@@ -135,6 +138,7 @@ impl Settings {
             "limits" => &mut self.limits,
             "music" => &mut self.music,
             "done" => &mut self.done,
+            "door" => &mut self.door,
             "updates" => &mut self.updates,
             "autostart" => &mut self.autostart,
             _ => return None,

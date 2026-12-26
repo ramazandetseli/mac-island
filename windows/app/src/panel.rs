@@ -1,8 +1,9 @@
 //! What is on the island when it is open: the latest work, the tokens, the week and the song.
 use crate::bar::{tint, title, Act, Bar, Spot, SMALL};
 use crate::city::City;
-use crate::paint::{font, Area, Colour, Ink, Paint, Side, Step, AMBER, DIM, ICE, LIGHT};
+use crate::paint::{font, Area, Colour, Ink, Paint, Side, Step, AMBER, DIM, EMBER, ICE, LIGHT};
 use crate::phone;
+use kavra_core::door::Choice;
 use crate::update::Offer;
 use crate::words::{self, l};
 
@@ -39,10 +40,55 @@ fn folder(path: &str) -> &str {
     path.rsplit(['/', '\\']).find(|part| !part.is_empty()).unwrap_or("")
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Glance,
+    Door,
+    Menu,
+    Phone,
+}
+
+/// How many lines of a command show at once.
+const SEEN: usize = 12;
+
+/// The lines of a command, broken where the box ends.
+fn lines(text: &str) -> Vec<String> {
+    let mut all = Vec::new();
+    for line in text.replace('\t', "    ").split('\n').take(5000) {
+        let letters: Vec<char> = line.chars().collect();
+        if letters.is_empty() {
+            all.push(String::new());
+        }
+        all.extend(letters.chunks(80).map(|part| part.iter().collect::<String>()));
+    }
+    all
+}
+
+fn row(option: &Choice) -> f32 {
+    if option.about.is_empty() { 38.0 } else { 50.0 }
+}
+
+fn wish(tool: &str) -> String {
+    match tool {
+        "Bash" | "PowerShell" => l("Claude wants to run a command", "Claude bir komut çalıştırmak istiyor").into(),
+        "Edit" | "MultiEdit" | "NotebookEdit" => l("Claude wants to change a file", "Claude bir dosyayı değiştirmek istiyor").into(),
+        "Write" => l("Claude wants to write a file", "Claude bir dosya yazmak istiyor").into(),
+        "Read" | "Glob" | "Grep" => l("Claude wants to read your files", "Claude dosyalarını okumak istiyor").into(),
+        "WebFetch" | "WebSearch" => l("Claude wants to look on the web", "Claude internete bakmak istiyor").into(),
+        _ => {
+            let name = tool.strip_prefix("mcp__").unwrap_or(tool).replace("__", ", ");
+            l(format!("Claude wants to use {name}"), format!("Claude {name} aracını kullanmak istiyor"))
+        }
+    }
+}
+
 impl Bar {
     pub fn panel_height(&mut self) -> f32 {
         if self.settings.welcome {
             return 262.0;
+        }
+        if !self.door.asks.is_empty() {
+            return self.door_height();
         }
         if self.settings.tour > 0 {
             let (_, text) = self.tour_words();
@@ -75,6 +121,9 @@ impl Bar {
     pub fn draw_panel(&mut self, area: Area) {
         if self.settings.welcome {
             return self.draw_welcome(area);
+        }
+        if !self.door.asks.is_empty() {
+            return self.draw_door(area);
         }
         if self.settings.tour > 0 {
             return self.draw_tour(area);
@@ -186,33 +235,123 @@ impl Bar {
 
     /// A row of buttons. The first one is the one that most people want.
     fn pills(&mut self, left: f32, y: f32, all: Vec<(&str, &str, Act)>) {
+        self.row_of_pills(left, y, all, true);
+    }
+
+    fn row_of_pills(&mut self, left: f32, y: f32, all: Vec<(&str, &str, Act)>, strong: bool) {
         let mut x = left;
         for (at, (name, text, act)) in all.into_iter().enumerate() {
             let wide = self.paint.measure(text, font(12.0, 600), 400.0).0 + 28.0;
             let place = Area::new(x, y, wide, 30.0);
             let on = self.hot(name, place, Some(act), String::new());
-            let back = match (at == 0, on) {
+            let first = strong && at == 0;
+            let back = match (first, on) {
                 (true, true) => Colour(0xffffff, 1.0),
                 (true, false) => LIGHT,
                 (false, true) => LIGHT.solid(0.2),
                 (false, false) => LIGHT.solid(0.13),
             };
             self.paint.fill(place, 15.0, back);
-            self.paint.text(text, place, font(12.0, 600).side(Side::Middle), if at > 0 { LIGHT } else { Colour(0x0b0d13, 1.0) });
+            self.paint.text(text, place, font(12.0, 600).side(Side::Middle), if !first { LIGHT } else { Colour(0x0b0d13, 1.0) });
             x += wide + 8.0;
         }
     }
 
-    /// Without the shared bot there is nothing to say about the phone.
+    fn door_height(&mut self) -> f32 {
+        let Some(ask) = self.door.asks.first().cloned() else { return 0.0 };
+        match ask.questions.get(self.door.page) {
+            Some(question) => 98.0 + self.paint.measure(&question.text, font(15.0, 600).wrap(), 560.0).1 + question.options.iter().map(row).sum::<f32>(),
+            None => 132.0 + if ask.about.is_empty() { 0.0 } else { 20.0 } + lines(&ask.detail).len().min(SEEN) as f32 * 16.0,
+        }
+    }
+
+    fn draw_door(&mut self, area: Area) {
+        let Some(ask) = self.door.asks.first().cloned() else { return };
+        let (left, wide) = (area.x + 25.0, 560.0);
+        let foot = area.y + area.h - 48.0;
+        let name = if ask.questions.len() > 1 { format!("{}/{}", self.door.page + 1, ask.questions.len()) } else { ask.project.clone() };
+        let terminal = ("terminal", l("Answer in the terminal", "Terminalde cevapla"), Act::Terminal);
+        if let Some(question) = ask.questions.get(self.door.page) {
+            let tall = self.paint.measure(&question.text, font(15.0, 600).wrap(), wide).1;
+            self.paint.text(&question.text, Area::new(left, area.y + 20.0, wide, tall + 2.0), font(15.0, 600).wrap(), LIGHT);
+            let mut y = area.y + 30.0 + tall;
+            for (at, option) in question.options.iter().enumerate() {
+                let place = Area::new(left, y, wide, row(option) - 6.0);
+                let (on, ticked) = (self.hot("option", place, Some(Act::Choose(at)), String::new()), self.door.ticks.contains(&at));
+                self.paint.fill(place, 10.0, if ticked { ICE.solid(0.22) } else { Colour(0xffffff, if on { 0.16 } else { 0.09 }) });
+                let one = Area::new(place.x + 13.0, place.y, place.w - 26.0, place.h);
+                self.paint.text(&option.label, if option.about.is_empty() { one } else { Area { y: one.y + 5.0, h: 18.0, ..one } }, font(13.0, 500), if ticked { ICE } else { LIGHT });
+                if !option.about.is_empty() {
+                    self.paint.text(&option.about, Area { y: one.y + 23.0, h: 16.0, ..one }, font(11.0, 400), DIM);
+                }
+                y += row(option);
+            }
+            let mut all = vec![terminal];
+            if question.many {
+                all.insert(0, ("chosen", l("Done", "Tamam"), Act::Chosen));
+                return self.pills(left, foot, all);
+            }
+            return self.quiet_pills(left, foot, all);
+        }
+        let title = if ask.deletes { l("Careful: this command can delete files", "Dikkat: bu komut dosya silebilir").to_string() } else { wish(&ask.tool) };
+        self.paint.text(&title, Area::new(left, area.y + 18.0, wide - 130.0, 22.0), font(15.0, 600), if ask.deletes { EMBER } else { LIGHT });
+        self.paint.text(&name, Area::new(left + wide - 130.0, area.y + 18.0, 130.0, 22.0), font(12.0, 400).side(Side::Right), DIM);
+        let mut y = area.y + 44.0;
+        if !ask.about.is_empty() {
+            self.paint.text(&ask.about, Area::new(left, y - 2.0, wide, 18.0), font(12.0, 400), DIM);
+            y += 20.0;
+        }
+        let all = lines(&ask.detail);
+        self.door.scroll = self.door.scroll.min(all.len().saturating_sub(SEEN));
+        let shown = all.len().min(SEEN);
+        self.paint.fill(Area::new(left, y, wide, shown as f32 * 16.0 + 16.0), 9.0, Colour(0xffffff, 0.08));
+        for (at, line) in all.iter().skip(self.door.scroll).take(SEEN).enumerate() {
+            let colour = if line.starts_with('+') { ICE } else if line.starts_with('−') { AMBER } else { LIGHT };
+            self.paint.text(line, Area::new(left + 11.0, y + 8.0 + at as f32 * 16.0, wide - 22.0, 16.0), font(12.0, 400).code(), colour);
+        }
+        let mut buttons = vec![("allow", if self.door.sure { l("Yes, it may delete", "Eminim, silebilir") } else { l("Allow", "İzin ver") }, Act::Allow), ("refuse", l("Refuse", "Reddet"), Act::Refuse), terminal];
+        if ask.deletes {
+            buttons.swap(0, 1);
+        }
+        self.pills(left, foot, buttons);
+        if all.len() > SEEN {
+            let place = format!("{}–{} / {}", self.door.scroll + 1, self.door.scroll + SEEN, all.len());
+            self.paint.text(&l(format!("{place}, scroll for more"), format!("{place}, kaydır")), Area::new(left + wide - 190.0, foot, 190.0, 30.0), font(11.0, 400).side(Side::Right), DIM);
+        }
+    }
+
+    fn quiet_pills(&mut self, left: f32, y: f32, all: Vec<(&str, &str, Act)>) {
+        self.row_of_pills(left, y, all, false);
+    }
+
+    fn tour_list(&self) -> Vec<Page> {
+        let mut all = vec![Page::Glance];
+        if crate::door::has_claude() {
+            all.push(Page::Door);
+        }
+        all.push(Page::Menu);
+        // Without the shared bot there is nothing to say about the phone.
+        if phone::relay().is_some() {
+            all.push(Page::Phone);
+        }
+        all
+    }
+
     pub fn tour_pages(&self) -> u32 {
-        if phone::relay().is_some() { 3 } else { 2 }
+        self.tour_list().len() as u32
+    }
+
+    fn tour_page(&self) -> Page {
+        let all = self.tour_list();
+        all[(self.settings.tour.max(1) as usize - 1).min(all.len() - 1)]
     }
 
     fn tour_words(&self) -> (&'static str, &'static str) {
-        match self.settings.tour {
-            1 => (l("What is left stands on the island", "Kalan limitin adanın üstünde"), l("The percentage is what is left of your AI limits. Click the island for your latest work, your tokens and your week. The arrow at the top makes a picture of your week to share.", "Yüzde, yapay zeka limitinden ne kaldığını gösterir. Adaya tıkla: son işlerin, token'ların ve haftan açılır. Üstteki ok, haftanı paylaşabileceğin bir resim yapar.")),
-            2 => (l("Right-click to change things", "Değiştirmek için sağ tıkla"), l("A right click on the island opens the settings and changes between the Windows taskbar and the Kavra bar. On the Kavra bar you drag icons to move them, or out of it to remove them.", "Adaya sağ tıklayınca ayarlar açılır, Windows çubuğu ile Kavra barı arasında da oradan geçersin. Kavra barında ikonları sürükleyerek yerini değiştir, dışarı çekerek çıkar.")),
-            _ => (l("Take it with you", "Telefonundan da takip et"), l("Kavra's Telegram bot tells you when a job is done or a limit runs low, and shows your week. It answers only about your own computer. You scan one code: no account, no key.", "Kavra'nın Telegram botu iş bitince ve limit azalınca haber verir, karneni gösterir. Sana sadece kendi bilgisayarını anlatır. Bir kod okutman yeter: hesap da anahtar da istemez.")),
+        match self.tour_page() {
+            Page::Glance => (l("What is left stands on the island", "Kalan limitin adanın üstünde"), l("The percentage is what is left of your AI limits. Click the island for your latest work, your tokens and your week. The arrow at the top makes a picture of your week to share.", "Yüzde, yapay zeka limitinden ne kaldığını gösterir. Adaya tıkla: son işlerin, token'ların ve haftan açılır. Üstteki ok, haftanı paylaşabileceğin bir resim yapar.")),
+            Page::Door => (l("Answer Claude from here", "Claude'a buradan cevap ver"), l("When Claude Code asks for permission or has a question, press the answer on the island. The terminal still asks too. This adds one line to Claude Code's settings, and you can turn it off at any time.", "Claude Code izin isteyince ya da soru sorunca cevabına adadan bas. Terminal de sormaya devam eder. Bunun için Claude Code'un ayarına bir satır eklenir, istediğin zaman kapatırsın.")),
+            Page::Menu => (l("Right-click to change things", "Değiştirmek için sağ tıkla"), l("A right click on the island turns features on and off, opens the settings, and changes between the Windows taskbar and the Kavra bar.", "Adaya sağ tıklayınca özellikleri açıp kapatırsın, ayarlara girersin, Windows çubuğu ile Kavra barı arasında geçersin.")),
+            Page::Phone => (l("Take it with you", "Telefonundan da takip et"), l("Kavra's Telegram bot tells you when a job is done or a limit runs low, and shows your week. It answers only about your own computer. You scan one code: no account, no key.", "Kavra'nın Telegram botu iş bitince ve limit azalınca haber verir, karneni gösterir. Sana sadece kendi bilgisayarını anlatır. Bir kod okutman yeter: hesap da anahtar da istemez.")),
         }
     }
 
@@ -225,8 +364,9 @@ impl Bar {
         let tall = self.paint.measure(text, font(13.0, 400).wrap(), 530.0).1;
         self.paint.text(text, Area::new(left, area.y + 60.0, 530.0, tall + 2.0), font(13.0, 400).wrap(), HINT);
         let foot = area.y + area.h - 52.0;
-        match page {
-            3 => self.pills(left, foot, vec![("phone", l("Connect my phone", "Telefonumu bağla"), Act::Phone), ("next", l("Not now", "Şimdi değil"), Act::Next)]),
+        match self.tour_page() {
+            Page::Door if !self.settings.door => self.pills(left, foot, vec![("connect", l("Connect Claude Code", "Claude Code'u bağla"), Act::Connect), ("next", l("Not now", "Şimdi değil"), Act::Next)]),
+            Page::Phone => self.pills(left, foot, vec![("phone", l("Connect my phone", "Telefonumu bağla"), Act::Phone), ("next", l("Not now", "Şimdi değil"), Act::Next)]),
             _ if page >= last => self.pills(left, foot, vec![("next", l("Start", "Başla"), Act::Next)]),
             _ => self.pills(left, foot, vec![("next", l("Next", "Devam"), Act::Next), ("end", l("Skip", "Geç"), Act::Later)]),
         }
