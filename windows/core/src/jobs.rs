@@ -14,7 +14,7 @@ pub enum Event {
 }
 
 /// So much of a question fits into a message.
-pub const SHOWN: usize = 2900;
+pub const SHOWN: usize = 2700;
 
 /// Nobody can say yes to what they do not see to its end.
 pub fn whole(detail: &str) -> bool {

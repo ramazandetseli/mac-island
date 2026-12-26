@@ -12,6 +12,10 @@ enum Main {
         if CommandLine.arguments.contains(Quota.flag) {
             return Quota.watch(to: Store.quotaFile)
         }
+        if CommandLine.arguments.contains(Danger.flag), let file = CommandLine.arguments.last {
+            print(Danger.check(file))
+            return
+        }
         if CommandLine.arguments.contains(Guard.flag) {
             return FileHandle.standardOutput.write(Guard.answer(to: FileHandle.standardInput.readDataToEndOfFile()))
         }

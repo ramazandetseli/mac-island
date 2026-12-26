@@ -62,7 +62,7 @@ impl Saved {
 
     /// Writes and says which message it became.
     pub fn write_id(&self, text: &str, markup: Option<Value>) -> i64 {
-        let mut body = json!({ "text": text.chars().take(3500).collect::<String>(), "link_preview_options": { "is_disabled": true } });
+        let mut body = json!({ "text": text.chars().take(4000).collect::<String>(), "link_preview_options": { "is_disabled": true } });
         if let Some(markup) = markup {
             body["reply_markup"] = markup;
         }
@@ -70,7 +70,7 @@ impl Saved {
     }
 
     pub fn rewrite(&self, message: i64, text: &str, markup: Option<Value>) {
-        let body = json!({ "message_id": message, "text": text.chars().take(3500).collect::<String>(), "reply_markup": markup.unwrap_or(json!({ "inline_keyboard": [] })) });
+        let body = json!({ "message_id": message, "text": text.chars().take(4000).collect::<String>(), "reply_markup": markup.unwrap_or(json!({ "inline_keyboard": [] })) });
         self.post("/call/editMessageText", &body);
     }
 

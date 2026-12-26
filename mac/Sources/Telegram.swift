@@ -139,7 +139,7 @@ struct Telegram {
 
     private static let session = URLSession(configuration: .ephemeral)
 
-    static func clip(_ text: String, _ limit: Int = 3500) -> String {
+    static func clip(_ text: String, _ limit: Int = 4000) -> String {
         text.count <= limit ? text : String(text.prefix(limit - 1)) + "…"
     }
 }

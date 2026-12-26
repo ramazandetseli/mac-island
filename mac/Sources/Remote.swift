@@ -660,7 +660,7 @@ final class Remote {
             follow = job
             tell(P("Write what comes next in \(job.name).", "\(job.name) için sıradaki isteğini yaz."))
         case "diff": if let job = job(first) { changes(job) }
-        case "yes", "no": decide(first, parts.first == "yes", message)
+        case "yes", "no", "sure": decide(first, parts.first != "no", message, sure: parts.first == "sure")
         case "file":
             guard let files = host?.shelfFiles, let index = Int(first), files.indices.contains(index), let chat = saved.chat else { return }
             let telegram = telegram
@@ -996,12 +996,9 @@ final class Remote {
             let id = file.deletingPathExtension().lastPathComponent
             guard asked[id] == nil, UUID(uuidString: id) != nil, let data = try? Data(contentsOf: file), let ask = try? JSONDecoder().decode(Gate.Ask.self, from: data) else { continue }
             asked[id] = 0
-            let name = jobs.first { $0.session == ask.session }?.name ?? (ask.cwd as NSString).lastPathComponent
-            let whole = ask.detail.count < 3000
+            let open = Self.whole(ask) && !dangers(ask).contains { $0.risk == .secret }
             let refuse = Telegram.Button(title: P("Refuse", "Reddet"), data: "no:\(id)")
-            tell(P("\(name) asks for permission", "\(name) izin istiyor") + "\n\n\(ask.tool)\n"
-                    + (whole ? ask.detail : Telegram.clip(ask.detail, 2800) + "\n\n" + P("Too long to show in full, so it cannot be allowed from the phone.", "Tamamı buraya sığmıyor, bu yüzden telefondan izin verilemez.")),
-                 [whole ? [.init(title: P("Allow", "İzin ver"), data: "yes:\(id)"), refuse] : [refuse]]) { self.asked[id] = $0 }
+            tell(question(ask), [open ? [.init(title: P("Allow", "İzin ver"), data: "yes:\(id)"), refuse] : [refuse]]) { self.asked[id] = $0 }
         }
         guard busy else {
             watching = false
@@ -1011,12 +1008,39 @@ final class Remote {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.look() }
     }
 
-    private func decide(_ id: String, _ yes: Bool, _ message: Int64) {
+    /// So much of a question fits into a message. Nobody can say yes to what they do not see to its end.
+    private static func whole(_ ask: Gate.Ask) -> Bool { ask.detail.count < 2700 }
+
+    private func dangers(_ ask: Gate.Ask) -> [Danger.Found] {
+        let project = jobs.first { $0.session == ask.session }?.path ?? ask.cwd
+        return Danger.all(tool: ask.tool, detail: ask.detail, at: .init(project: project, folder: ask.cwd, home: NSHomeDirectory()))
+    }
+
+    private func question(_ ask: Gate.Ask) -> String {
+        let name = jobs.first { $0.session == ask.session }?.name ?? (ask.cwd as NSString).lastPathComponent
+        let warnings = dangers(ask).map { found in
+            switch found.risk {
+            case .secret: return P("⚠️ It looks at a password or a key: \(found.part). This cannot be allowed from the phone.", "⚠️ Şifreye ya da anahtara bakıyor: \(found.part). Buna telefondan izin verilemez.")
+            case .outside: return P("⚠️ It goes out of the project: \(found.part)", "⚠️ Projenin dışına çıkıyor: \(found.part)")
+            case .net: return P("⚠️ It goes to the internet: \(found.part)", "⚠️ İnternete bağlanıyor: \(found.part)")
+            case .hidden: return P("⚠️ It hides a part of what it does: \(found.part)", "⚠️ Yaptığının bir kısmını gizliyor: \(found.part)")
+            }
+        }
+        return P("\(name) asks for permission", "\(name) izin istiyor") + "\n\n" + (warnings.isEmpty ? "" : warnings.joined(separator: "\n") + "\n\n") + ask.tool + "\n"
+            + (Self.whole(ask) ? ask.detail : Telegram.clip(ask.detail, 2700) + "\n\n" + P("Too long to show in full, so it cannot be allowed from the phone.", "Tamamı buraya sığmıyor, bu yüzden telefondan izin verilemez."))
+    }
+
+    private func decide(_ id: String, _ yes: Bool, _ message: Int64, sure: Bool = false) {
         let ask = asks.appendingPathComponent(id + ".json")
         guard UUID(uuidString: id) != nil, let data = try? Data(contentsOf: ask), let request = try? JSONDecoder().decode(Gate.Ask.self, from: data) else {
             return rewrite(message, P("This request is over.", "Bu isteğin süresi geçmiş."))
         }
-        let yes = yes && request.detail.count < 3000
+        let dangers = dangers(request)
+        let yes = yes && Self.whole(request) && !dangers.contains { $0.risk == .secret }
+        if yes, !dangers.isEmpty, !sure {
+            return rewrite(message, question(request) + "\n\n" + P("Read the warnings once more. Allow it anyway?", "Uyarıları bir daha oku. Yine de izin vereyim mi?"),
+                           [[.init(title: P("Yes, allow it", "Evet, izin ver"), data: "sure:\(id)"), .init(title: P("Refuse", "Reddet"), data: "no:\(id)")]])
+        }
         try? (yes ? "yes" : "no").write(to: asks.appendingPathComponent(id + ".answer"), atomically: true, encoding: .utf8)
         rewrite(message, (yes ? P("Allowed", "İzin verdin") : P("Refused", "Reddettin")) + "\n\n\(request.tool)\n\(request.detail)")
     }

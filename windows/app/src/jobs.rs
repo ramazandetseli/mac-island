@@ -3,6 +3,7 @@ use crate::config::{folder, note};
 use crate::phone::Saved;
 use crate::words::l;
 use crate::{lock, KAVRA};
+use kavra_core::risk::{risks, Place, Risk};
 use kavra_core::jobs::{SHOWN, clip, events, look, request, rules, verdict, Event};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
@@ -199,7 +200,7 @@ pub fn press(saved: &Saved, data: &str, message: i64) -> bool {
                 saved.rewrite(message, &text, None);
             }
         }
-        ("yes" | "no", _) => decide(saved, parts.get(1).copied().unwrap_or(""), parts[0] == "yes", message),
+        ("yes" | "no" | "sure", _) => decide(saved, parts.get(1).copied().unwrap_or(""), parts[0] != "no", parts[0] == "sure", message),
         _ => return false,
     }
     true
@@ -413,25 +414,48 @@ fn ask_phone(saved: &Saved, id: u32) {
             if !asked.insert(key.clone()) {
                 continue;
             }
-            let (tool, detail) = (ask["tool"].as_str().unwrap_or(""), ask["detail"].as_str().unwrap_or(""));
-            let whole = kavra_core::jobs::whole(detail);
+            let (text, found) = question(&ask, &path);
+            let open = kavra_core::jobs::whole(ask["detail"].as_str().unwrap_or("")) && !found.contains(&Risk::Secret);
             let refuse = button(l("Refuse", "Reddet"), format!("no:{key}"));
-            let row = if whole { json!([button(l("Allow", "İzin ver"), format!("yes:{key}")), refuse]) } else { json!([refuse]) };
-            let more = if whole { String::new() } else { format!("\n\n{}", l("Too long to show in full, so it cannot be allowed from the phone.", "Tamamı buraya sığmıyor, bu yüzden telefondan izin verilemez.")) };
-            saved.write(&format!("{}\n\n{tool}\n{}{more}", l(format!("{} asks for permission", name(&path)), format!("{} izin istiyor", name(&path))), clip(detail, SHOWN)), Some(json!({ "inline_keyboard": [row] })));
+            let row = if open { json!([button(l("Allow", "İzin ver"), format!("yes:{key}")), refuse]) } else { json!([refuse]) };
+            saved.write(&text, Some(json!({ "inline_keyboard": [row] })));
         }
         sleep(Duration::from_millis(700));
     }
 }
 
-fn decide(saved: &Saved, key: &str, yes: bool, message: i64) {
+/// The question as the phone shows it, with what is risky about it first.
+fn question(ask: &Value, project: &Path) -> (String, Vec<Risk>) {
+    let (tool, detail) = (ask["tool"].as_str().unwrap_or(""), ask["detail"].as_str().unwrap_or(""));
+    let (project, home) = (project.to_string_lossy().into_owned(), crate::config::home().to_string_lossy().into_owned());
+    let found = risks(tool, detail, &Place { windows: true, project: &project, folder: ask["cwd"].as_str().unwrap_or(&project), home: &home });
+    let warnings: String = found.iter().map(|(risk, part)| match risk {
+        Risk::Secret => l(format!("⚠️ It looks at a password or a key: {part}. This cannot be allowed from the phone.\n"), format!("⚠️ Şifreye ya da anahtara bakıyor: {part}. Buna telefondan izin verilemez.\n")),
+        Risk::Outside => l(format!("⚠️ It goes out of the project: {part}\n"), format!("⚠️ Projenin dışına çıkıyor: {part}\n")),
+        Risk::Net => l(format!("⚠️ It goes to the internet: {part}\n"), format!("⚠️ İnternete bağlanıyor: {part}\n")),
+        Risk::Hidden => l(format!("⚠️ It hides a part of what it does: {part}\n"), format!("⚠️ Yaptığının bir kısmını gizliyor: {part}\n")),
+    }).collect();
+    let more = if kavra_core::jobs::whole(detail) { String::new() } else { format!("\n\n{}", l("Too long to show in full, so it cannot be allowed from the phone.", "Tamamı buraya sığmıyor, bu yüzden telefondan izin verilemez.")) };
+    let gap = if warnings.is_empty() { "" } else { "\n" };
+    let title = name(Path::new(&project));
+    (format!("{}\n\n{warnings}{gap}{tool}\n{}{more}", l(format!("{title} asks for permission"), format!("{title} izin istiyor")), clip(detail, SHOWN)), found.into_iter().map(|(risk, _)| risk).collect())
+}
+
+fn decide(saved: &Saved, key: &str, yes: bool, sure: bool, message: i64) {
     let good = !key.is_empty() && key.chars().all(|letter| letter.is_ascii_digit() || letter == '-');
     let ask = asks().join(format!("{key}.json"));
     let Some(raw) = std::fs::read(&ask).ok().filter(|_| good).and_then(|data| serde_json::from_slice::<Value>(&data).ok()) else {
         return saved.rewrite(message, l("This request is over.", "Bu isteğin süresi geçmiş."), None);
     };
     let detail = raw["detail"].as_str().unwrap_or("");
-    let yes = yes && kavra_core::jobs::whole(detail);
+    let folder = PathBuf::from(raw["cwd"].as_str().unwrap_or(""));
+    let project = lock(&DESK).jobs.values().filter(|job| folder.starts_with(&job.path)).map(|job| job.path.clone()).next().unwrap_or(folder);
+    let (text, found) = question(&raw, &project);
+    let yes = yes && kavra_core::jobs::whole(detail) && !found.contains(&Risk::Secret);
+    if yes && !found.is_empty() && !sure {
+        let row = json!([button(l("Yes, allow it", "Evet, izin ver"), format!("sure:{key}")), button(l("Refuse", "Reddet"), format!("no:{key}"))]);
+        return saved.rewrite(message, &format!("{text}\n\n{}", l("Read the warnings once more. Allow it anyway?", "Uyarıları bir daha oku. Yine de izin vereyim mi?")), Some(json!({ "inline_keyboard": [row] })));
+    }
     let _ = std::fs::write(asks().join(format!("{key}.answer")), if yes { "yes" } else { "no" });
     saved.rewrite(message, &format!("{}\n\n{}\n{}", if yes { l("Allowed", "İzin verdin") } else { l("Refused", "Reddettin") }, raw["tool"].as_str().unwrap_or(""), clip(detail, SHOWN)), None);
 }
