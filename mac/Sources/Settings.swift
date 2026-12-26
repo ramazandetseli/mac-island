@@ -268,7 +268,7 @@ private struct ToolsPage: View {
                     Text(tool.title)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                cell(short(shot.today[tool]?.fresh ?? 0, turkish: turkish), strong: true)
+                cell(tool == .claude && shot.today[tool] == nil && store.spent.today() > 0 ? percent(store.spent.today()) : short(shot.today[tool]?.fresh ?? 0, turkish: turkish), strong: true)
                 cell(short(shot.spent[tool] ?? 0, turkish: turkish))
                 cell(shot.last[tool].map { since($0) } ?? "–")
                 cell(store.lefts(of: tool).first?.least().map(percent) ?? "–")
@@ -276,9 +276,10 @@ private struct ToolsPage: View {
             .font(.system(size: 13, weight: .medium)).foregroundStyle(Color.light).frame(height: 32)
             .overlay(alignment: .bottom) { Rectangle().fill(Color.light.opacity(0.07)).frame(height: 1) }
         }
-        words(L("Tokens are read from the logs that coding tools keep on this Mac, every 3 seconds. The chat apps of Claude, ChatGPT and Gemini keep no count, and neither does work in the cloud, so what you write there does not add tokens here. It does lower the share that is left.",
-                "Token'lar, kod araçlarının bu Mac'te tuttuğu kayıtlardan 3 saniyede bir okunur. Claude, ChatGPT ve Gemini'ın sohbet uygulamaları sayı tutmaz, bulutta yapılan iş de buraya yazılmaz. O yüzden orada yazdıkların token'ı artırmaz, ama kalan yüzdeyi düşürür."))
-            .padding(.top, 12)
+        if let text = store.spent.text { words(L("Claude's limit: ", "Claude limitin: ") + text + ".").padding(.top, 12) }
+        words(L("Tokens are read from the logs that coding tools keep on this Mac, every 3 seconds. The chat apps of Claude, ChatGPT and Gemini keep no count, and neither does work in the cloud, so what you write there does not add tokens here. It does lower the limit, and that is why Kavra shows the share of each day too.",
+                "Token'lar, kod araçlarının bu Mac'te tuttuğu kayıtlardan 3 saniyede bir okunur. Claude, ChatGPT ve Gemini'ın sohbet uygulamaları sayı tutmaz, bulutta yapılan iş de buraya yazılmaz. O yüzden orada yazdıkların token'ı artırmaz ama limiti düşürür. Kavra bu yüzden günün yüzdesini de gösterir."))
+            .padding(.top, 4)
         Setting(title: L("Read the limits now", "Limitleri şimdi oku"), note: store.planSeen == .distantPast ? nil : L("Last read ", "Son okuma: ") + since(store.planSeen)) {
             Button(L("Read", "Oku")) { store.refreshPlan(now: true) }.buttonStyle(Pill(strong: false))
         }

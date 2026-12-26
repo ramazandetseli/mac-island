@@ -47,6 +47,51 @@ impl Left {
     }
 }
 
+/// How much of the weekly limit each day took. Chats leave no tokens on this computer, but they do lower the limit.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Share {
+    days: std::collections::BTreeMap<String, u32>,
+    used: Option<u8>,
+    renews: i64,
+}
+
+impl Share {
+    /// Takes a new reading, and says whether it has changed anything.
+    pub fn read(&mut self, left: &Left, now: DateTime<Local>) -> bool {
+        let Some(week) = &left.week else { return false };
+        let (used, renews) = (100 - week.left.min(100), week.renews.unwrap_or(0));
+        let same = (renews - self.renews).abs() < 7200;
+        // The first reading says nothing about when that was used.
+        let more = match self.used {
+            None => 0,
+            Some(old) if same => used.saturating_sub(old),
+            Some(_) => used,
+        };
+        let old = self.clone();
+        let today = now.date_naive();
+        *self.days.entry(today.to_string()).or_default() += u32::from(more);
+        let oldest = (today - chrono::Days::new(6)).to_string();
+        self.days.retain(|day, _| *day >= oldest);
+        (self.used, self.renews) = (Some(used), renews);
+        *self != old
+    }
+
+    pub fn today(&self, now: DateTime<Local>) -> u32 {
+        self.days.get(&now.date_naive().to_string()).copied().unwrap_or(0)
+    }
+
+    /// How much of this week's limit is gone. Nothing before the first reading.
+    pub fn used(&self) -> Option<u8> {
+        self.used
+    }
+
+    /// The last seven days, today at the end.
+    pub fn week(&self, now: DateTime<Local>) -> [u64; 7] {
+        std::array::from_fn(|at| self.days.get(&(now.date_naive() - chrono::Days::new(6 - at as u64)).to_string()).copied().unwrap_or(0).into())
+    }
+}
+
 /// Reads "resets Dec 25 at 11pm (Europe/Istanbul)". Claude Code prints the computer's own time zone.
 fn renews(line: &str, now: DateTime<Local>) -> Option<i64> {
     let text = line.split("resets ").nth(1)?;
@@ -88,6 +133,22 @@ mod tests {
         assert_eq!(renews("x resets 6:18pm (UTC)", now), at(2026, 12, 26, 18, 18));
         assert_eq!(renews("x resets Jan 2 at 12am", now), at(2027, 1, 2, 0, 0));
         assert!(Left::from_usage("Please run /login", now).is_none());
+    }
+
+    #[test]
+    fn shares() {
+        let day = |day, hour| Local.with_ymd_and_hms(2026, 12, day, hour, 0, 0).unwrap();
+        let left = |left, renews| Left { week: Some(Window { left, renews: Some(renews) }), ..Left::default() };
+        let mut share = Share::default();
+        assert!(share.read(&left(80, 100_000), day(20, 9)) && share.today(day(20, 9)) == 0);
+        assert!(share.read(&left(77, 100_060), day(20, 12)) && share.read(&left(75, 100_000), day(20, 20)));
+        assert_eq!(share.today(day(20, 21)), 5);
+        assert!(!share.read(&left(75, 100_000), day(20, 21)));
+        share.read(&left(74, 100_000), day(21, 9));
+        share.read(&left(98, 700_000), day(21, 12));
+        assert_eq!(share.week(day(22, 9)), [0, 0, 0, 0, 5, 3, 0], "a new week starts from nothing");
+        let kept: Share = serde_json::from_str(&serde_json::to_string(&share).unwrap()).unwrap();
+        assert_eq!(kept, share);
     }
 
     #[test]

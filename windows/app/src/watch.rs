@@ -264,6 +264,10 @@ fn facts() {
 
 /// Asks Claude Code how much of the limits is used. This does not call a model. It only asks again after Claude did something.
 fn claude() {
+    let place = crate::config::folder().join("share.json");
+    if let Some(kept) = std::fs::read(&place).ok().and_then(|data| serde_json::from_slice(&data).ok()) {
+        *lock(&KAVRA.share) = kept;
+    }
     let mut last: Option<Instant> = None;
     let mut before = None;
     loop {
@@ -281,6 +285,9 @@ fn claude() {
             let found = usage().and_then(|text| Left::from_usage(&text, chrono::Local::now()));
             if let Some(found) = found {
                 *lock(&KAVRA.claude) = Some(found.clone());
+                if lock(&KAVRA.share).read(&found, chrono::Local::now()) {
+                    let _ = std::fs::write(&place, serde_json::to_vec(&*lock(&KAVRA.share)).unwrap_or_default());
+                }
                 let old = lock(&KAVRA.facts).clone();
                 let lefts = &mut lock(&KAVRA.facts).lefts;
                 lefts.retain(|left| left.tool != found.tool);

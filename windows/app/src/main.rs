@@ -92,6 +92,8 @@ pub struct Kavra {
     pub marks: Mutex<HashMap<String, Arc<Pixels>>>,
     pub claude: Mutex<Option<Left>>,
     pub tray: Mutex<tray::Tray>,
+    /// How much of the weekly limit of Claude each day took.
+    pub share: Mutex<kavra_core::limits::Share>,
     /// This laptop runs on its battery.
     pub saving: AtomicBool,
     pub song: Mutex<Option<media::Song>>,

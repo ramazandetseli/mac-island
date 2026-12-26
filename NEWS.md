@@ -1,3 +1,15 @@
+# 0.25.1
+
+## English
+
+- Kavra also shows how much of Claude's weekly limit went today and this week, chats included. Whoever only chats no longer sees a zero.
+- The bot offers its commands when you type /, in your language, and says when Kavra on a computer is old.
+
+## Türkçe
+
+- Kavra artık Claude'un haftalık limitinden bugün ve bu hafta ne kadar gittiğini de gösterir, sohbetler dahil. Sadece sohbet kullanan sıfır görmez.
+- Bota / yazınca komutlar kendi dilinde öneriliyor. Bilgisayardaki Kavra eskiyse bot söylüyor.
+
 # 0.25.0
 
 ## English

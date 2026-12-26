@@ -256,7 +256,7 @@ struct HomeView: View {
         VStack(spacing: 14) {
             HStack(alignment: .top, spacing: 28) {
                 resume.frame(maxWidth: .infinity, alignment: .leading)
-                TokenView(snapshot: store.snapshot, plan: store.planText, lefts: store.lefts, share: store.shareReport, settings: store.showSettings).frame(width: 244)
+                TokenView(snapshot: store.snapshot, plan: store.planText, lefts: store.lefts, share: store.shareReport, settings: store.showSettings, spent: store.spent).frame(width: 244)
             }
             .frame(maxHeight: .infinity, alignment: .top)
             if store.marketOn { MarketView(store: store) }
@@ -451,6 +451,7 @@ struct TokenView: View {
     var lefts: (Tool) -> [Left]
     var share: () -> Void
     var settings: () -> Void
+    var spent: Share
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -467,7 +468,9 @@ struct TokenView: View {
                 let tokens = snapshot.today[tool] ?? Tokens()
                 HStack(spacing: 0) {
                     Text(tool.title).foregroundStyle(snapshot.spent[tool] == nil ? Color.dim : Color.light).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    Text(count(tokens.fresh)).foregroundStyle(tokens.fresh == 0 ? Color.dim : Color.light).frame(width: 50, alignment: .trailing)
+                    // Whoever only chats has used something too, and not nothing.
+                    let chats = tool == .claude && tokens.fresh == 0 ? spent.today() : 0
+                    Text(chats > 0 ? percent(chats) : count(tokens.fresh)).foregroundStyle(chats > 0 ? Color.ice : tokens.fresh == 0 ? Color.dim : Color.light).frame(width: 50, alignment: .trailing)
                     Text(count(snapshot.spent[tool] ?? 0)).foregroundStyle(Color.dim).frame(width: 52, alignment: .trailing)
                     Text(least(tool).map(percent) ?? "–").foregroundStyle(least(tool).map(Badge.tint) ?? Color.dim).frame(width: 46, alignment: .trailing)
                 }
@@ -479,7 +482,7 @@ struct TokenView: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 0) {
-                if let plan { line(plan) }
+                if let text = spent.text ?? plan { line(text) }
                 Spacer(minLength: 6)
                 Button(action: share) { Image(systemName: "square.and.arrow.up").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.light).frame(width: 26, height: 20).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
@@ -496,8 +499,8 @@ struct TokenView: View {
 
     private func line(_ plan: String) -> some View {
         Text(plan)
-            .font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.ice).lineLimit(1).minimumScaleFactor(0.7)
-            .help(L("Everything you do with Claude on this account, chats included", "Bu hesapta Claude ile yaptığın her şey, sohbetler dahil"))
+            .font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.dim).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            .help((self.plan.map { $0 + "\n" } ?? "") + L("Everything you do with Claude on this account, chats included", "Bu hesapta Claude ile yaptığın her şey, sohbetler dahil"))
     }
 
     private func count(_ tokens: Int) -> String {
@@ -523,13 +526,15 @@ struct TokenView: View {
     }
 
     private var week: some View {
-        let top = Double(max(snapshot.week.max() ?? 0, 1))
+        // Without any tokens the days show how much of the limit went.
+        let days = snapshot.week.contains { $0 > 0 } ? snapshot.week : spent.week()
+        let top = Double(max(days.max() ?? 0, 1))
         return HStack(alignment: .bottom, spacing: 5) {
             ForEach(0..<7, id: \.self) { day in
                 VStack(spacing: 3) {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(day == 6 ? Color.ice : Color.dim.opacity(0.45))
-                        .frame(height: max(2, 34 * Double(snapshot.week[day]) / top))
+                        .frame(height: max(2, 34 * Double(days[day]) / top))
                     Text(name(of: day)).font(.system(size: 10)).foregroundStyle(day == 6 ? Color.light : Color.dim)
                 }
                 .help(short(snapshot.week[day], turkish: turkish))

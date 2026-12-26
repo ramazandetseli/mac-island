@@ -161,6 +161,13 @@ pub fn limits(left: &Left) -> String {
     [part(l("5 hours", "5 saat"), &left.five), part(l("Week", "Hafta"), &left.week)].into_iter().flatten().collect::<Vec<_>>().join("   ")
 }
 
+/// What Claude took, with the chats that leave no tokens here.
+pub fn share() -> Option<String> {
+    let share = crate::lock(&crate::KAVRA.share).clone();
+    let (today, week) = (percent(share.today(Local::now()).min(100) as u8), percent(share.used()?));
+    Some(l(format!("Claude's limit with chats: {today} today, {week} this week"), format!("Claude limitin, sohbetler dahil: bugün {today}, bu hafta {week} gitti")))
+}
+
 pub fn title(snapshot: &Snapshot) -> String {
     let total = long(snapshot.days.iter().sum());
     l(format!("This week I used {total} tokens of AI."), format!("Bu hafta yapay zekaya {total} token harcadım."))

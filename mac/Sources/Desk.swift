@@ -129,6 +129,7 @@ extension Store: RemoteHost {
                 }
                 for left in [Tool.claude, .codex, .antigravity].flatMap(self.lefts) { lines.append(L("Left in ", "Kalan ") + left.text(renews: true)) }
                 if self.snapshot.total > 0 { lines.append(L("Tokens today: ", "Bugünkü token: ") + short(self.snapshot.total, turkish: turkish)) }
+                if let text = self.spent.text { lines.append(P("Claude's limit: ", "Claude limitin: ") + text) }
                 if let song = self.showsSong { lines.append((song.playing ? L("Playing: ", "Çalıyor: ") : L("Paused: ", "Duraklatıldı: ")) + song.title) }
                 return lines.joined(separator: "\n")
                 }

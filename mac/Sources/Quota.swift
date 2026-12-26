@@ -31,6 +31,39 @@ struct Left: Equatable, Codable {
     }
 }
 
+/// How much of the weekly limit each day took. Chats leave no tokens on this Mac, but they do lower the limit.
+struct Share: Codable, Equatable {
+    private var days: [Date: Int] = [:]
+    private var used: Int?
+    private var reset = Date.distantPast
+
+    static func load() -> Share { UserDefaults.standard.data(forKey: "share").flatMap { try? JSONDecoder().decode(Share.self, from: $0) } ?? Share() }
+    func save() { UserDefaults.standard.set(try? JSONEncoder().encode(self), forKey: "share") }
+
+    mutating func read(_ left: Left, at date: Date = Date()) {
+        guard let week = left.week else { return }
+        let now = 100 - week.now(date), next = week.reset ?? .distantPast
+        // The first reading says nothing about when that was used, and a new week starts from nothing.
+        let more = used.map { abs(next.timeIntervalSince(reset)) < 7200 ? max(0, now - $0) : now } ?? 0
+        let today = Calendar.current.startOfDay(for: date)
+        days[today, default: 0] += more
+        days = days.filter { today.timeIntervalSince($0.key) < 6.5 * 86_400 }
+        used = now
+        reset = next
+    }
+
+    func today(_ date: Date = Date()) -> Int { days[Calendar.current.startOfDay(for: date)] ?? 0 }
+
+    /// The last seven days, today at the end.
+    func week(_ date: Date = Date()) -> [Int] {
+        let today = Calendar.current.startOfDay(for: date)
+        return (0..<7).map { ago in Calendar.current.date(byAdding: .day, value: ago - 6, to: today).flatMap { days[$0] } ?? 0 }
+    }
+
+    /// "today 6%, this week 31%, chats included"
+    var text: String? { used.map { L("today \(percent(today())), this week \(percent($0)) used, chats included", "sohbetler dahil bugün \(percent(today())), bu hafta \(percent($0)) gitti") } }
+}
+
 func percent(_ value: Int) -> String { L("\(value)%", "%\(value)") }
 
 struct Alarm: Codable, Equatable {

@@ -430,6 +430,7 @@ fn status() -> String {
     }
     let total = words::short(snapshot.rows.iter().map(|row| row.today.fresh()).sum());
     lines.push(l(format!("{total} tokens today"), format!("Bugün {total} token")));
+    lines.extend(words::share());
     lines.push(String::new());
     lines.push(if snapshot.working { l("Working now:", "Şu an çalışıyor:") } else { l("Latest work:", "Son işler:") }.into());
     for work in snapshot.sessions.iter().take(3) {

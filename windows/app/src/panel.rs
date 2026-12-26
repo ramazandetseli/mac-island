@@ -193,18 +193,21 @@ impl Bar {
                 self.hot("row", place, None, format!("{}: {}", row.title, words::limits(limits)));
             }
             let today = row.today.fresh();
+            // Whoever only chats has used something too, and not nothing.
+            let share = if row.tool == "claude" && today == 0 { crate::lock(&crate::KAVRA.share).today(chrono::Local::now()).min(100) as u8 } else { 0 };
             let some = |tokens: u64| if tokens > 0 { words::short(tokens) } else { "–".into() };
             self.paint.text(&row.title, Area::new(table, place.y, 90.0, 23.0), font(13.0, 500), if row.week > 0 { LIGHT } else { DIM });
-            let cells = [(some(today), if today > 0 { LIGHT } else { DIM }), (some(row.week), DIM), (least.map_or("–".into(), words::percent), least.map_or(DIM, tint))];
+            let cells = [if share > 0 { (words::percent(share), ICE) } else { (some(today), if today > 0 { LIGHT } else { DIM }) }, (some(row.week), DIM), (least.map_or("–".into(), words::percent), least.map_or(DIM, tint))];
             for (edge, (text, colour)) in columns.iter().zip(cells) {
                 self.paint.text(&text, Area::new(edge - 70.0, place.y, 70.0, 23.0), font(13.0, 500).side(Side::Right), colour);
             }
         }
 
         let top = y + 35.0 + snapshot.rows.len() as f32 * 23.0;
-        if snapshot.days.iter().any(|day| *day > 0) {
+        let days = if snapshot.days.iter().any(|day| *day > 0) { snapshot.days } else { crate::lock(&crate::KAVRA.share).week(chrono::Local::now()).map(|day| day * 1000) };
+        if days.iter().any(|day| *day > 0) {
             let city = City { left: table, ground: top + 74.0, width: 262.0, columns: 4, pane: (4.0, 4.0), gap: (3.0, 3.0), side: 3.0, most: 36, glow: false };
-            let middles = city.draw(&self.paint, &snapshot.days, 1.0);
+            let middles = city.draw(&self.paint, &days, 1.0);
             for (day, middle) in middles.into_iter().enumerate() {
                 self.paint.text(words::day_name(words::day(day)), Area::new(middle - 20.0, top + 77.0, 40.0, 15.0), font(10.0, 400).side(Side::Middle), if day == 6 { LIGHT } else { DIM });
             }
@@ -231,7 +234,11 @@ impl Bar {
             return self.paint.text(&song.artist, Area::new(left + wide + 7.0, y, place.w - wide - 7.0, 28.0), SMALL, DIM);
         }
         let total = words::short(snapshot.rows.iter().map(|row| row.today.fresh()).sum());
-        self.paint.text(&l(format!("{total} tokens today"), format!("Bugün {total} token")), place, SMALL, DIM);
+        let mut text = l(format!("{total} tokens today"), format!("Bugün {total} token"));
+        if let Some(share) = words::share() {
+            text = format!("{text}. {share}");
+        }
+        self.paint.text(&text, place, SMALL, DIM);
     }
 
     fn draw_welcome(&mut self, area: Area) {
