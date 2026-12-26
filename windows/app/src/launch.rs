@@ -120,7 +120,10 @@ fn scan() {
     std::thread::spawn(|| {
         shell::com();
         let known = [FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads].iter().filter_map(|id| unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok().map(shell::taken) }.map(PathBuf::from));
-        let mut next: std::collections::VecDeque<(PathBuf, u32)> = known.map(|path| (path, 0)).collect();
+        // Where Windows says they are, for example in OneDrive, and where they usually are.
+        let usual = ["Desktop", "Documents", "Downloads"].map(|name| home().join(name));
+        let mut seen = std::collections::HashSet::new();
+        let mut next: std::collections::VecDeque<(PathBuf, u32)> = known.chain(usual).filter(|path| path.is_dir() && seen.insert(path.to_string_lossy().to_lowercase())).map(|path| (path, 0)).collect();
         let mut all = Vec::new();
         while let Some((place, deep)) = next.pop_front() {
             for one in std::fs::read_dir(place).into_iter().flatten().flatten() {

@@ -121,7 +121,7 @@ await press(item("notepad").at, "right"); await is(now => now.menu?.length > 3, 
 hand("move", 300, 200); hand("click"); await is(now => !now.menu, "and a click elsewhere closes it")
 
 // Kavra's own search
-mkdirSync(join(process.env.USERPROFILE, "Documents"), { recursive: true }); writeFileSync(join(process.env.USERPROFILE, "Documents/Kavra note to myself.txt"), "x")
+mkdirSync(join(home, "Documents"), { recursive: true }); writeFileSync(join(home, "Documents/Kavra note to myself.txt"), "x")
 hand("move", 300, 200); await is(now => now.grow === 0, "the bar rests")
 await press(item("start").at); await is(now => now.find && now.find.spots.filter(spot => spot.name.startsWith("found")).length > 5, "the start button opens Kavra's search"); await nap(1500); photo("6-search.png"); say(hand("front") === "Kavra Bar", "and it has the keyboard: " + hand("front"))
 hand("type", 0, 0, "note"); await is(now => now.find?.text === "note" && now.find.spots[0].name.includes("Notepad"), "typing finds an app"); await nap(500); photo("6-found.png")
