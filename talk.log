@@ -1,0 +1,45 @@
+ok   the app asks for a link: https://t.me/KavraTestBot?start=6ymi_trp
+ok   it welcomes its person: ["Connected to runnervm8z2it. I tell you when a job is done and when a limit runs low. Use the buttons for the rest. What you write here is copied to the computer's clipboard, and a file you send goes to its Downloads."]
+ok   with buttons, and locks on what is closed: 🔒 Live screen,🔒 Selfie,🔒 Photo of the screen,Status,🔒 Jobs,My week,🔒 Shelf,Music,Lock
+ok   it says how the computer is: ["runnervm8z2it\n\nClaude: 5 hours 88%, renews 11:00 PM\n10 tokens today\n\nLatest work:\nHello\n  shop, 1 min ago"]
+ok   it sends the week: ["sendPhoto"]
+ok   the screen is closed at first: ["🔒 Photo of the screen is not allowed for your phone on runnervm8z2it. Open Phone in Kavra's settings there and switch it on."]
+ok   and so are jobs: ["🔒 Jobs is not allowed for your phone on runnervm8z2it. Open Phone in Kavra's settings there and switch it on."]
+ok   the live screen too: ["🔒 Live screen is not allowed for your phone on runnervm8z2it. Open Phone in Kavra's settings there and switch it on."]
+ok   Windows says what only a Mac has: ["🔒 Selfie is only on a Mac for now."]
+ok   it lists what it can do: ["runnervm8z2it\n\n✓ Status\n✓ My week\n✓ Music\n✓ Lock\n✓ Text to the clipboard\n✓ Files to the computer\n\nLocked here. Press one to see why:"]
+ok   the bot changes its language: ["answerCallbackQuery","Hangi dilde konuşayım?","setMyCommands","Artık seninle Türkçe konuşuyorum. Buraya bağladığın bütün bilgisayarlar da öyle."]
+ok   and the computer answers in it: ["runnervm8z2it\n\nClaude: 5 saat %88, yenilenme 23:00\nBugün 10 token\n\nSon işler:\nHello\n  shop, 1 dk önce"]
+ok   and back: ["answerCallbackQuery","Which language should I speak?","setMyCommands","I speak English with you from now on. Every computer you connect here follows."]
+ok   the relay says when the app is closed: ["runnervm8z2it is off, asleep or without Kavra, so nothing happened."]
+ok   after a new start it is still connected: ["runnervm8z2it\n\nClaude: 5 hours 88%, renews 11:00 PM\n10 tokens today\n\nLatest work:\nHello\n  shop, 1 min ago"]
+ok   a job asks for its project: ["Where should I do it?\n\npaint it blue"]
+ok   Claude Code starts, and a command asks on the phone: ["answerCallbackQuery","shop: paint it blue","Working on shop","shop asks for permission\n\nBash\nnpm test"]
+ok   it has changed a file
+ok   the answer comes: the job, its mark, no deleting, a harmless command, the yes from the phone: ["answerCallbackQuery","Allowed\n\nBash\nnpm test","Done: shop","Done: shop\n\npaint it blue 1 true true true false\n\n1 files changed"]
+ok   it can go on: ["answerCallbackQuery","Write what comes next in shop."]
+ok   with the next wish: ["Working on shop","shop asks for permission\n\nBash\nnpm test"]
+ok   a no from the phone holds, and the session goes on: ["answerCallbackQuery","Refused\n\nBash\nnpm test","Done: shop","Done: shop\n\nand red 1 true true false true\n\n1 files changed"]
+ok   once more: ["answerCallbackQuery","Write what comes next in shop."]
+ok   a job that wants more: ["Working on shop","shop asks for permission\n\nBash\nnpm test"]
+ok   the phone says that a command leaves the project: ["answerCallbackQuery","shop asks for permission\n\nBash\nnpm test","Allowed\n\nBash\nnpm test","shop asks for permission\n\nBash\nnpm test","shop asks for permission\n\n⚠️ It goes out of the project: /c/Windows/win.ini\n⚠️ It goes to the internet: example.com\n\nBash\ncat /c/Windows/win.ini && curl
+ok   and that it goes to the internet
+ok   a risky command needs a second yes: ["answerCallbackQuery","shop asks for permission\n\n⚠️ It goes out of the project: /c/Windows/win.ini\n⚠️ It goes to the internet: example.com\n\nBash\ncat /c/Windows/win.ini && curl https://example.com","shop asks for permission\n\n⚠️ It goes out of the project: /c/Windows/win.ini\n⚠️ It goes to th
+ok   a look at a password cannot be allowed: ["shop asks for permission\n\n⚠️ It goes out of the project: /c/Windows/win.ini\n⚠️ It goes to the internet: example.com\n\nBash\ncat /c/Windows/win.ini && curl https://example.com","answerCallbackQuery","Allowed\n\nBash\ncat /c/Windows/win.ini && curl https://example.com","shop asks for permission\
+ok   there is only a no
+ok   and a forged yes is a no too: ["answerCallbackQuery","Refused\n\nBash\ntype .env","shop asks for permission\n\n⚠️ It looks at a password or a key: .env. This cannot be allowed from the phone.\n\nBash\ntype .env","Done: shop","Done: shop\n\na risky one 1 true true true true true false\n\n1 files changed"]
+ok   undo asks first: ["answerCallbackQuery","Put shop back to how it was before this job? Your own changes since then go back too. What disappears is moved into Kavra's folder, not deleted."]
+ok   it is undone: ["answerCallbackQuery","Undoing…","shop is back to how it was before the job. What was there in between is in C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\kavra-play\\Kavra\\undone\\1798307683260"]
+ok   and nothing is lost
+ok   the live screen opens: ["The live screen is ready. If the page does not load, wait a minute and press Reload."]
+ok   behind an address that nobody can guess
+ok   and nothing else is there
+ok   no name, another person, an old visit and a false signature see nothing
+ok   the phone sees the screen
+ok   and it is a real picture
+ok   the finger moves the mouse to 0.79296875,0.2994791666666667
+ok   a film, 20 pictures a second: {"2":98}
+ok   it can be closed from the phone: ["answerCallbackQuery","The live screen is closed."]
+ok   and then the way in is gone
+ok   this computer was counted once: Today: 1 (Windows 1)
+ALL OK

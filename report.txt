@@ -1,0 +1,183 @@
+ok   the bar starts and finds the open windows
+ok   apps: Windows Explorer [exe:c:\windows\explorer.exe] 0 pinned | Microsoft Edge [exe:c:\program files (x86)\microsoft\edge\application\msedge.exe] 0 pinned | Notepad [exe:c:\windows\system32\notepad.exe] 1 | Terminal [app:microsoft.windowsterminal_8wekyb3d8bbwe!app] 1
+ok   the welcome opens
+ok   at first Kavra is an island on the Windows taskbar
+ok   then the tour starts
+ok   its second page offers to connect Claude Code
+ok   its third page
+ok   Claude Code is connected
+ok   and its other settings stay
+ok   and the phone
+ok   the tour ends
+ok   the island is in front: KavraBar
+ok   and stays there after a click on the taskbar: KavraBar
+ok   the island opens on the taskbar
+ok   and closes
+ok   cost on the taskbar: 14.6 MB as Task Manager counts, 23.3 MB private, 2 processes, processor 2.891% of one core
+ok   Claude Code's question opens on the island
+ok   allowed
+ok   and it closes
+ok   a command that deletes
+ok   needs a second press
+ok   refused
+ok   a third one
+ok   left to the terminal
+ok   a question with its answers
+ok   its second page
+ok   is answered
+ok   a long command
+ok   a click elsewhere closes it, and the island still says it
+ok   a click brings it back
+ok   a question whose Claude Code is gone disappears
+ok   one that the terminal answers
+ok   goes away by itself
+ok   one that runs
+ok   after a yes in the terminal goes away too
+ok   all is quiet
+ok   a job from the phone: asks nothing here
+ok   something to drag
+ok   the island asks what to do with a dropped picture
+ok   a PDF is made
+ok   next to the picture
+ok   it is kept on the shelf
+ok   a place to drop it
+ok   the file is carried from the shelf into another program
+ok   and leaves the shelf
+ok   all is quiet again
+ok   something to drag
+ok   once more
+ok   the text in a picture
+ok   Windows read: ﻿Kavra reads this / 
+ok   on the shelf
+ok   and off it
+ok   closed
+ok   the menu for the prices
+ok   are switched on
+ok   prices come
+ok   EUR/USD 1.0704 | Gold 3646.7 | S&P 500 7430.93 | Bitcoin 49365.54
+ok   closed again
+ok   the island has a menu
+ok   a switch in the menu turns the limits off
+ok   and on again
+ok   one click changes to the Kavra bar
+ok   and the Windows taskbar goes away
+ok   windows leave room for the bar: 704 of 768
+ok   network, sound and battery are on the bar
+ok   tray: [4,null,80]
+ok   the icon grows under the real mouse
+ok   a click brings the window up and down: "C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent" > "Untitled - Notepad" > "C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent"
+ok   the island opens
+ok   Claude's limit is read
+ok   two bars show how full Claude's limits are, also beside tokens
+ok   work and tokens are read: [440000,940000,0,240000,690000,1240000,1590000]
+ok   the week is saved
+ok   and says so
+ok   a click elsewhere closes the island
+ok   a right click opens the menu
+ok   and a click elsewhere closes it
+ok   the bar rests
+ok   the start button opens Kavra's search
+ok   and it has the keyboard: Kavra Bar
+ok   typing finds an app
+ok   and works out a sum
+ok   escape clears it
+ok   a file in Documents is found
+ok   found: found Kavra note to myself.txt | found kavra note | lock | sleep | restart | off | gear
+ok   and escape closes it
+ok   the window before is in front again: C:\ProgramData\GitHub\HostedComputeAgent\hosted-compute-agent
+ok   the Windows key opens it too
+ok   enter closes it
+ok   and opens the app
+ok   the Windows key with S opens it, not the search of Windows
+ok   nothing of Windows is over it: KavraBar
+ok   the Windows key closes it again
+ok   the Windows key with D still shows the desktop: "Kavra Bar" > "Program Manager"
+ok   where Kavra cannot hear the key, its search takes the place of the Windows menu: KavraBar > KavraBar
+ok   closed
+ok   all is quiet
+ok   a click on the network shows the networks around
+ok   a new one asks for its password
+ok   with the keyboard
+ok   the password is written down nowhere
+ok   escape closes it
+ok   no speaker on this machine
+ok   open once more
+ok   a click elsewhere closes it
+ok   open once more
+ok   shutting down asks first
+ok   a click elsewhere closes it
+ok   the Task Manager is open
+ok   its menu
+ok   it closes
+ok   it snows on the bar
+ok   the line at the right end shows the desktop
+ok   the clock has a menu
+ok   the settings start
+ok   the settings open
+ok   in front
+ok   a change shows on the bar
+ok   the settings speak Türkçe
+ok   in Turkish
+ok   and so does the bar, at once: 26 Ara Cmt
+ok   the settings speak English
+ok   installed apps are listed: 92, Windows Explorer, Microsoft Edge, Firefox, Firefox Private Browsing, Blend for Visual Studio, Python 3.11 (64-bit), Python 3.12 (64-bit), Python 3.13 (64-bit), Python 3.14 (64-bit), Python 3.15 (64-bit), Rtools45 Bash, Google Chrome
+ok   Firefox is added to the bar
+ok   and removed
+ok   a code for the phone comes
+ok   it is kept
+ok   and forgotten
+ok   it is counted once, and says nothing about the person: [{"os":"windows","version":"0.28.1","week":true,"month":true,"first":true}]
+ok   the log can be read before it goes
+ok   a word is sent
+ok   with what was written: {"kind":"bug","text":"The bar went away","contact":"","os":"windows","version":"0.28.1","log":""}
+ok   the island says that a job is done
+ok   without an answer from GitHub nothing happens
+ok   a newer version is found
+ok   the island says what is new
+ok   a wrong file is not installed
+ok   later closes it
+ok   at rest
+ok   from then on the panel says at its top that there is an update
+ok   a click on it shows what is new
+ok   and later closes that too
+ok   an icon can be dragged to another place
+ok   the icons rest
+ok   and out of the bar
+ok   the bar hides
+ok   the bar comes back at the edge
+ok   the settings close
+ok   cost of the Kavra bar: 20.8 MB as Task Manager counts, 51.8 MB private, 2 processes, processor 2.448% of one core
+ok   a game fills the screen
+ok   the bar goes away
+ok   the mouse at the very bottom calls it (cursor 2)
+ok   and it leaves again
+ok   after the game the bar is back
+ok   the clock's menu
+ok   one click brings the Windows taskbar back
+ok   with the island on it
+ok   the island's menu
+ok   and away again
+ok   Kavra is killed and the Windows taskbar comes back
+ok   a laptop without its cable
+ok   without Claude Code its limit is not known
+ok   the panel
+ok   the panel fits a small screen (0)
+ok   the offer to install it goes away for good
+ok   closed
+ok   the search
+ok   the search fits a small screen (0)
+ok   closed
+ok   the menu
+ok   the menu fits a small screen (0)
+ok   the tour
+ok   page 2
+ok   page 3
+ok   page 4
+ok   the tour fits too
+ok   its end
+ok   no falling snow on the battery
+ok   and away
+ok   the next start finds the newer version by itself
+ok   the update is installed and Kavra starts again
+ok   the old one has ended
+ok   log: 2026-12-26 17:51:41 update: the file is not the one on GitHub / 
