@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kavra",
+  "main": "relay.js",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "vars": { "TELEGRAM": "https://api.telegram.org" },
+  "durable_objects": { "bindings": [{ "name": "COMPUTER", "class_name": "Computer" }, { "name": "PERSON", "class_name": "Person" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Computer", "Person"] }],
+  "ratelimits": [{ "name": "GATE", "namespace_id": "7301", "simple": { "limit": 120, "period": 60 } }]
+}

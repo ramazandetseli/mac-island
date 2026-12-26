@@ -1,0 +1,8 @@
+{
+  "name": "kavra-relay",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy", "test": "node test.mjs" },
+  "cloudflare": { "bindings": { "BOT_KEY": { "description": "The key that BotFather gave you for the bot. It stays with Cloudflare and never goes into the app." } } },
+  "devDependencies": { "wrangler": "^4" }
+}
