@@ -11,7 +11,7 @@ use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersio
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, COINIT_MULTITHREADED, STGM_READ};
 use windows::Win32::System::Threading::{GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
-use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_LWIN, VK_MENU};
+use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_LWIN, VK_MENU, VK_VOLUME_DOWN, VK_VOLUME_MUTE, VK_VOLUME_UP};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::Shell::{
     BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, IShellItem2, IShellItemImageFactory, IShellLinkW, SHCreateItemFromParsingName, SHGetKnownFolderItem, ShellExecuteW, ShellLink, KF_FLAG_DEFAULT, SIGDN, SIGDN_NORMALDISPLAY,
@@ -441,4 +441,52 @@ pub fn png(picture: &Pixels) -> Option<Vec<u8>> {
 /// A picture in the form a web page can show.
 pub fn picture_url(picture: &Pixels) -> Option<String> {
     Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png(picture)?)))
+}
+
+pub fn volume(what: &str) {
+    let (key, times) = match what {
+        "up" => (VK_VOLUME_UP, 5),
+        "down" => (VK_VOLUME_DOWN, 5),
+        "mute" => (VK_VOLUME_MUTE, 1),
+        _ => return,
+    };
+    (0..times).for_each(|_| keys(&[key]));
+}
+
+pub fn lock_desk() {
+    let _ = unsafe { windows::Win32::System::Shutdown::LockWorkStation() };
+}
+
+/// How full the battery is, and whether it is plugged in. Nothing on a computer without one.
+pub fn battery() -> Option<(u8, bool)> {
+    let mut power = windows::Win32::System::Power::SYSTEM_POWER_STATUS::default();
+    unsafe { windows::Win32::System::Power::GetSystemPowerStatus(&mut power) }.ok()?;
+    (power.BatteryLifePercent <= 100 && power.BatteryFlag & 128 == 0).then_some((power.BatteryLifePercent, power.ACLineStatus == 1))
+}
+
+/// A picture of the main screen.
+pub fn photograph() -> Option<Pixels> {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+    unsafe {
+        let _ = windows::Win32::UI::HiDpi::SetThreadDpiAwarenessContext(windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let (width, height) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        let screen = GetDC(None);
+        let paper = CreateCompatibleDC(Some(screen));
+        let bitmap = CreateCompatibleBitmap(screen, width, height);
+        let old = SelectObject(paper, bitmap.into());
+        let copied = BitBlt(paper, 0, 0, width, height, Some(screen), 0, 0, SRCCOPY).is_ok();
+        SelectObject(paper, old);
+        let mut about = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: width, biHeight: -height, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+        let mut data = vec![0u8; (width * height * 4).max(0) as usize];
+        let read = GetDIBits(paper, bitmap, 0, height as u32, Some(data.as_mut_ptr() as *mut _), &mut about, DIB_RGB_COLORS);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(paper);
+        ReleaseDC(None, screen);
+        for pixel in data.chunks_exact_mut(4) {
+            pixel.swap(0, 2);
+            pixel[3] = 255;
+        }
+        (copied && read > 0 && data.chunks_exact(4).any(|pixel| pixel[..3] != [0, 0, 0])).then_some(Pixels { data, width: width as u32, height: height as u32 })
+    }
 }

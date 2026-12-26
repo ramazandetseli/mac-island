@@ -2,6 +2,7 @@
 use crate::bar::{tint, title, Act, Bar, Spot, SMALL};
 use crate::city::City;
 use crate::paint::{font, Area, Colour, Ink, Paint, Side, Step, AMBER, DIM, ICE, LIGHT};
+use crate::phone;
 use crate::update::Offer;
 use crate::words::{self, l};
 
@@ -43,6 +44,10 @@ impl Bar {
         if self.settings.welcome {
             return 262.0;
         }
+        if self.settings.tour > 0 {
+            let (_, text) = self.tour_words();
+            return 134.0 + self.paint.measure(text, font(13.0, 400).wrap(), 530.0).1;
+        }
         if let Some(offer) = self.offer.clone() {
             return 132.0 + offer.release.news.iter().map(|line| self.news_height(line)).sum::<f32>();
         }
@@ -70,6 +75,9 @@ impl Bar {
     pub fn draw_panel(&mut self, area: Area) {
         if self.settings.welcome {
             return self.draw_welcome(area);
+        }
+        if self.settings.tour > 0 {
+            return self.draw_tour(area);
         }
         if let Some(offer) = self.offer.clone() {
             return self.draw_offer(area, &offer);
@@ -192,6 +200,35 @@ impl Bar {
             self.paint.fill(place, 15.0, back);
             self.paint.text(text, place, font(12.0, 600).side(Side::Middle), if at > 0 { LIGHT } else { Colour(0x0b0d13, 1.0) });
             x += wide + 8.0;
+        }
+    }
+
+    /// Without the shared bot there is nothing to say about the phone.
+    pub fn tour_pages(&self) -> u32 {
+        if phone::relay().is_some() { 3 } else { 2 }
+    }
+
+    fn tour_words(&self) -> (&'static str, &'static str) {
+        match self.settings.tour {
+            1 => (l("What is left stands on the island", "Kalan limitin adanın üstünde"), l("The percentage is what is left of your AI limits. Click the island for your latest work, your tokens and your week. The arrow at the top makes a picture of your week to share.", "Yüzde, yapay zeka limitinden ne kaldığını gösterir. Adaya tıkla: son işlerin, token'ların ve haftan açılır. Üstteki ok, haftanı paylaşabileceğin bir resim yapar.")),
+            2 => (l("Right-click to change things", "Değiştirmek için sağ tıkla"), l("A right click on the island opens the settings and changes between the Windows taskbar and the Kavra bar. On the Kavra bar you drag icons to move them, or out of it to remove them.", "Adaya sağ tıklayınca ayarlar açılır, Windows çubuğu ile Kavra barı arasında da oradan geçersin. Kavra barında ikonları sürükleyerek yerini değiştir, dışarı çekerek çıkar.")),
+            _ => (l("Take it with you", "Telefonundan da takip et"), l("Kavra's Telegram bot tells you when a job is done or a limit runs low, and shows your week. It answers only about your own computer. You scan one code: no account, no key.", "Kavra'nın Telegram botu iş bitince ve limit azalınca haber verir, karneni gösterir. Sana sadece kendi bilgisayarını anlatır. Bir kod okutman yeter: hesap da anahtar da istemez.")),
+        }
+    }
+
+    fn draw_tour(&mut self, area: Area) {
+        let left = area.x + 26.0;
+        let (title, text) = self.tour_words();
+        let (page, last) = (self.settings.tour, self.tour_pages());
+        self.paint.text(title, Area::new(left, area.y + 22.0, 500.0, 28.0), font(19.0, 600), LIGHT);
+        self.paint.text(&format!("{page}/{last}"), Area::new(area.x + area.w - 86.0, area.y + 22.0, 60.0, 28.0), font(12.0, 400).side(Side::Right), DIM);
+        let tall = self.paint.measure(text, font(13.0, 400).wrap(), 530.0).1;
+        self.paint.text(text, Area::new(left, area.y + 60.0, 530.0, tall + 2.0), font(13.0, 400).wrap(), HINT);
+        let foot = area.y + area.h - 52.0;
+        match page {
+            3 => self.pills(left, foot, vec![("phone", l("Connect my phone", "Telefonumu bağla"), Act::Phone), ("next", l("Not now", "Şimdi değil"), Act::Next)]),
+            _ if page >= last => self.pills(left, foot, vec![("next", l("Start", "Başla"), Act::Next)]),
+            _ => self.pills(left, foot, vec![("next", l("Next", "Devam"), Act::Next), ("end", l("Skip", "Geç"), Act::Later)]),
         }
     }
 

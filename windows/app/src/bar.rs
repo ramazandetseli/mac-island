@@ -2,7 +2,7 @@
 use crate::config::{folder, home, note, Pin, Settings};
 use crate::paint::{font, Area, Colour, Font, Ink, Paint, Pixels, Side, Step, AMBER, DIM, EMBER, ICE, LIGHT};
 use crate::words::{self, l};
-use crate::{city, lock, media, news, shell, taskbar, update, watch, App, Facts, Stage, Window, KAVRA, LOOK, NEWS, SETTINGS};
+use crate::{city, lock, media, news, phone, shell, taskbar, update, watch, App, Facts, Stage, Window, KAVRA, LOOK, NEWS, PHONE, SETTINGS};
 use kavra_core::dock::{Kind, Lens, Row, Shape, Spring};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -87,8 +87,8 @@ unsafe extern "system" fn hear(window: HWND, message: u32, first: WPARAM, second
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         NEWS => Event::News,
         SETTINGS => Event::Settings,
-        LOOK => {
-            update::look();
+        LOOK | PHONE => {
+            if message == LOOK { update::look() } else { phone::reload() }
             return LRESULT(0);
         }
         _ if message == CREATED.load(Relaxed) => {
@@ -120,6 +120,9 @@ pub enum Act {
     Mode(bool),
     Update,
     Later,
+    /// The next page of the tour.
+    Next,
+    Phone,
     /// Never offer this version again.
     Skip,
     Quit,
@@ -569,11 +572,16 @@ impl Bar {
             self.said = Some(said);
             self.timer(NOTE, 5000);
         }
+        let free = !self.panel_open && !self.settings.welcome && !KAVRA.full.load(Relaxed) && self.menu.is_none();
+        // After a change of the mode the tour waits until the island stands in its new place.
+        if free && self.settings.tour > 0 && self.settings.taskbar == self.stage.small.is_none() {
+            self.open_panel(true);
+        }
         let offer = lock(&KAVRA.offer).clone();
         if offer.is_some() {
             if self.panel_open && self.offer.is_some() {
                 self.offer = offer;
-            } else if !self.panel_open && offer != self.offer && offer.as_ref().is_some_and(|offer| offer.share.is_none()) && !self.settings.welcome && !KAVRA.full.load(Relaxed) && self.menu.is_none() {
+            } else if free && !self.panel_open && offer != self.offer && offer.as_ref().is_some_and(|offer| offer.share.is_none()) {
                 self.open_panel(true);
             }
         }
@@ -873,8 +881,13 @@ impl Bar {
             watch::rouse();
             self.watch_outside();
         } else {
-            // Whoever closes it wants it later, unless it is already coming.
-            lock(&KAVRA.offer).take_if(|offer| offer.share.is_none());
+            if self.settings.tour > 0 {
+                self.settings.tour = 0;
+                crate::change(|settings| settings.tour = 0);
+            } else {
+                // Whoever closes it wants it later, unless it is already coming.
+                lock(&KAVRA.offer).take_if(|offer| offer.share.is_none());
+            }
         }
         self.wake();
     }
@@ -945,15 +958,16 @@ impl Bar {
             }
             Act::Settings => {
                 self.open_panel(false);
-                if let Err(trouble) = std::env::current_exe().and_then(|program| std::process::Command::new(program).arg("--settings").spawn()) {
-                    note(&format!("settings: {trouble}"));
-                }
+                settings_window(None);
             }
             Act::Mode(only) => {
                 // Closes first, so that the panel does not travel across the screen.
                 self.open_panel(false);
                 self.rise.jump();
-                crate::change(|settings| (settings.welcome, settings.taskbar) = (false, only));
+                crate::change(|settings| {
+                    settings.tour = settings.welcome.into();
+                    (settings.welcome, settings.taskbar) = (false, only);
+                });
                 if !only {
                     taskbar::restore();
                 }
@@ -969,6 +983,14 @@ impl Bar {
                 });
             }
             Act::Update => update::begin(),
+            Act::Next => {
+                let last = self.tour_pages();
+                if self.settings.tour >= last { self.open_panel(false) } else { crate::change(|settings| settings.tour += 1) }
+            }
+            Act::Phone => {
+                self.act(Act::Next);
+                settings_window(Some("phone"));
+            }
             Act::Later => self.open_panel(false),
             Act::Skip => {
                 if let Some(offer) = self.offer.clone() {
@@ -1350,12 +1372,18 @@ impl Bar {
         let state = serde_json::json!({
             "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
             "name": self.named.is_some(), "menu": self.menu.as_ref().map(|menu| spots(&menu.spots)), "panel": spots(&self.spots), "pill": self.pill.iter().map(|(tool, text, _)| format!("{tool} {text}")).collect::<Vec<_>>(),
-            "said": self.said, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
+            "said": self.said, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
             "apps": self.apps.iter().map(|app| serde_json::json!({ "key": app.key, "name": app.name, "pinned": app.pinned, "windows": app.windows.len(), "icon": self.icons.get(&app.key).is_some_and(|icon| icon.is_some()) })).collect::<Vec<_>>(),
             "around": self.menu.as_ref().map(|menu| format!("{:?}", menu.kind)), "origin": self.origin,
         });
         let _ = std::fs::write(folder().join("state.new"), state.to_string());
         let _ = std::fs::rename(folder().join("state.new"), folder().join("state.json"));
+    }
+}
+
+fn settings_window(tab: Option<&str>) {
+    if let Err(trouble) = std::env::current_exe().and_then(|program| std::process::Command::new(program).arg("--settings").args(tab).spawn()) {
+        note(&format!("settings: {trouble}"));
     }
 }
 

@@ -25,7 +25,7 @@ say((await mac.ask("call/sendMessage", { text: "x" })).status === 401, "a comput
 say((await fetch(base + "/call/sendMessage", { method: "POST" })).status === 401, "nor can someone without a secret")
 await mac.listen(); let link = await mac.pair()
 say(/^https:\/\/t\.me\/KavraTestBot\?start=[\w-]{48}$/.test(link.link) && link.id === 123456789 && !link.link.includes(mac.secret), "a link is made")
-await tell(ann, { text: "/start " + link.link.split("=")[1].slice(0, 47) + "x" }); say(!mac.news.some(one => one.paired), "a wrong code does nothing")
+await tell(ann, { text: "/start " + link.link.split("=")[1].replace(/.$/, last => last === "x" ? "y" : "x") }); say(!mac.news.some(one => one.paired), "a wrong code does nothing")
 await tell(ann, { text: "/start " + link.link.split("=")[1] }); say(await until(() => mac.news.some(one => one.paired?.chat === 11 && one.paired.person === "Ann")), "the right one connects")
 await tell(can, { text: "/start " + link.link.split("=")[1] }); say(last("sendMessage").body.chat_id === 22 && last("sendMessage").body.text.includes("süresi"), "and works only once")
 await other.listen(); await tell(can, { text: "/start " + (await other.pair()).link.split("=")[1] }); await until(() => other.news.some(one => one.paired))

@@ -117,3 +117,22 @@ pub struct Snapshot {
     pub projects: usize,
     pub working: bool,
 }
+
+/// A name that Windows takes and that cannot lead out of the folder.
+pub fn clean(name: &str) -> String {
+    let name: String = name.rsplit(['/', '\\']).next().unwrap_or("").chars().filter(|letter| !letter.is_control() && !"<>:\"|?*".contains(*letter)).take(120).collect();
+    let name = name.trim_matches([' ', '.']).to_string();
+    let stem = name.split('.').next().unwrap_or("").trim().to_uppercase();
+    let taken = ["CON", "PRN", "AUX", "NUL"].contains(&stem.as_str()) || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")));
+    if name.is_empty() { "kavra".into() } else if taken { format!("_{name}") } else { name }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn names() {
+        for (raw, good) in [("..\\..\\evil.exe", "evil.exe"), ("a:b?.txt", "ab.txt"), ("con.txt", "_con.txt"), ("..", "kavra"), ("ödev.pdf", "ödev.pdf")] {
+            assert_eq!(super::clean(raw), good);
+        }
+    }
+}

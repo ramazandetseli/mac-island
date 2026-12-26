@@ -1,12 +1,13 @@
 let settings = {}, version = "", tab = "look", found = null
 let pending = null
+let phone = null, code = null, trouble = ""
 function save(change) {
   Object.assign(settings, change)
   if (pending) return Object.assign(pending, change)
   pending = { ...change }
   setTimeout(() => { invoke("save", { change: pending }); pending = null }, 30)
 }
-const tabs = { look: L("Appearance", "Görünüm"), act: L("Behaviour", "Davranış"), apps: L("Apps", "Uygulamalar"), kavra: "Kavra" }
+const tabs = { look: L("Appearance", "Görünüm"), act: L("Behaviour", "Davranış"), apps: L("Apps", "Uygulamalar"), phone: L("Phone", "Telefon"), kavra: "Kavra" }
 
 const row = (title, control, note) => make("div", { class: "row" }, make("strong", {}, title), control, note && make("small", {}, note))
 function slide(title, name, low, high, step, show, note) {
@@ -65,6 +66,29 @@ const pages = {
     search.oninput = show; if (!found) invoke("all_apps").then(all => { found = all; show() }); show()
     return [make("h1", {}, tabs.apps), make("p", {}, L("Pick what stays on the bar. To change the order, drag the icons on the bar.", "Barda hangileri dursun, seç. Sırayı değiştirmek için barda sürükle.")), search, list]
   },
+  phone() {
+    const button = (text, act, strong) => make("button", { class: strong ? "strong" : "soft", onclick: act }, text)
+    if (phone?.connected) {
+      const input = make("input", { type: "checkbox", "aria-label": L("Let it see the screen", "Ekranı görebilsin") }); input.checked = phone.full
+      input.onchange = async () => { await invoke("phone_allow", { on: input.checked }); look() }
+      return [make("h1", {}, L("Your phone is connected", "Telefonun bağlı")), make("p", {}, L("Write to the bot in Telegram, or press its buttons. It only answers about your own computers.", "Telegram'da bota yaz ya da düğmelerine bas. Sana sadece kendi bilgisayarlarını anlatır.")),
+        row(L("Person", "Bağlı kişi"), make("span", {}, phone.person)), row("Bot", button("@" + phone.bot, () => invoke("telegram", { link: "https://t.me/" + phone.bot }))),
+        row(L("Let it see the screen", "Ekranı görebilsin"), input, L("Off, it gets news when a job is done, limits, your week, music and the lock. If you turn it on, whoever runs the shared bot could in theory ask for a picture of your screen too.", "Kapalıyken iş bitince haber alır, limitlere, karneye ve müziğe bakar, bilgisayarı kilitler. Açarsan, ortak botu işleten kişi de teoride ekranının fotoğrafını isteyebilir.")),
+        row(L("Disconnect", "Bağlantıyı kaldır"), button(L("Disconnect", "Kaldır"), async () => { await invoke("phone_forget"); look() }))]
+    }
+    if (code) {
+      const picture = document.createElementNS("http://www.w3.org/2000/svg", "svg"), dots = document.createElementNS("http://www.w3.org/2000/svg", "path")
+      picture.setAttribute("viewBox", `-3 -3 ${code.size + 6} ${code.size + 6}`); picture.setAttribute("class", "code"); picture.setAttribute("role", "img"); picture.setAttribute("aria-label", L("The code for your phone", "Telefonun için kod")); dots.setAttribute("d", code.path); picture.append(dots)
+      return [make("h1", {}, L("Scan this with your phone", "Bunu telefonunla okut")), make("p", {}, L("Point the camera at it, open Telegram and press Start. This page changes by itself when it worked. The code works for 10 minutes.", "Kamerayı koda tut, Telegram'ı aç, Başlat'a bas. Olunca bu sayfa kendiliğinden değişir. Kod 10 dakika geçerli.")),
+        picture, make("div", { class: "row" }, button(L("Open Telegram on this computer", "Bu bilgisayarda Telegram'ı aç"), () => invoke("telegram", { link: code.link })), button(L("Cancel", "Vazgeç"), async () => { code = null; await invoke("phone_forget"); look() }))]
+    }
+    return [make("h1", {}, L("Take Kavra with you", "Kavra'yı telefonuna al")), make("p", {}, L("Kavra's Telegram bot tells you when a job is done and when a limit runs low.", "Kavra'nın Telegram botu iş bitince ve limit azalınca sana yazar.")),
+      make("ol", {}, make("li", {}, L("Press Connect. A code comes.", "Bağla'ya bas, bir kod çıkar.")), make("li", {}, L("Scan it with your phone's camera.", "Telefonunun kamerasıyla okut.")), make("li", {}, L("Press Start in Telegram. That is all.", "Telegram'da Başlat'a bas. Bu kadar."))),
+      make("div", { class: "row" }, button(L("Connect", "Bağla"), async event => {
+        event.target.disabled = true; code = await invoke("phone_connect"); trouble = code ? "" : L("The bot's server did not answer. This network may block it.", "Botun sunucusu cevap vermedi. Bu ağ engelliyor olabilir."); render()
+      }, true)), trouble && make("p", { class: "trouble" }, trouble),
+      make("p", {}, L("The bot is shared, but everybody only reaches their own computer. Messages pass through a small server that does not keep them. Whoever runs it could in theory read them, so the screen stays closed until you open it.", "Bot ortak ama herkes yalnız kendi bilgisayarına ulaşır. Mesajlar, onları saklamayan küçük bir sunucudan geçer. Sunucuyu işleten kişi teoride okuyabilir, bu yüzden ekran sen açana kadar kapalı kalır."))].filter(Boolean)
+  },
   kavra: () => [make("h1", {}, "Kavra"), make("p", {}, L("The black island in the bar. Click it to see your latest work, tokens and what is left of your limits.", "Bardaki siyah ada. Tıklayınca son işlerin, token'ların ve kalan limitlerin açılır.")),
     flip(L("Show the island", "Adayı göster"), "island"),
     flip(L("Show what is left of my limits", "Kalan limitleri göster"), "limits", L("Claude's comes from Claude Code's own usage command, Codex's from its logs. Nothing leaves your computer except that command's own request to Anthropic.", "Claude'unki Claude Code'un kendi kullanım komutundan, Codex'inki kendi kayıtlarından gelir. O komutun Anthropic'e sorusu dışında bilgisayarından bir şey çıkmaz.")),
@@ -81,5 +105,11 @@ function render() {
   $("tabs").replaceChildren(...Object.entries(tabs).map(([key, name]) => make("button", { role: "tab", "aria-selected": key === tab, onclick: () => { tab = key; render(); $("page").scrollTop = 0 } }, name)))
   $("page").replaceChildren(...pages[tab]().filter(Boolean))
 }
+async function look() {
+  const now = await invoke("phone_now"), changed = JSON.stringify(now) !== JSON.stringify(phone)
+  phone = now; if (phone?.connected || !phone) { if (code && (phone?.connected || changed)) code = null }
+  if (changed && tab === "phone") render()
+}
+setInterval(() => { if (tab === "phone" && document.visibilityState === "visible") look() }, 1500)
 listen("settings", event => { const other = JSON.stringify(event.payload) !== JSON.stringify(settings); if (other && !document.activeElement?.matches("input[type=range], input[type=color]")) { settings = event.payload; render() } })
-invoke("begin").then(first => { settings = first.settings; version = first.version; render() })
+invoke("begin").then(first => { settings = first.settings; version = first.version; if (!first.phone) delete tabs.phone; if (tabs[first.tab]) tab = first.tab; look(); render() })

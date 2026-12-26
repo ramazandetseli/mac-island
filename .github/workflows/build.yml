@@ -68,6 +68,12 @@ jobs:
           cd check
           npm install --no-save --no-package-lock playwright-core@1
           node check.mjs ../target/release/kavra.exe ../photos
+      - name: Talk to it through the shared bot
+        run: |
+          taskkill //IM kavra.exe //F || true
+          cd ../relay && npm ci --no-audit --no-fund
+          KAVRA_HOME="$RUNNER_TEMP" node play.mjs ../windows/target/release/kavra.exe 2>&1 | tee ../windows/photos/talk.log; result=${PIPESTATUS[0]}
+          grep FAIL ../windows/photos/talk.log | sed 's/^/::error title=FAIL::/'; exit $result
       - uses: actions/upload-artifact@v4
         if: always()
         with:

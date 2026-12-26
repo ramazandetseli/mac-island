@@ -30,6 +30,8 @@ pub struct Settings {
     pub taskbar: bool,
     pub autostart: bool,
     pub welcome: bool,
+    /// The page of the tour, from 1. It is 0 when nobody needs it.
+    pub tour: u32,
     /// Say when there is a new version.
     pub updates: bool,
     /// The version that the person does not want.
@@ -58,6 +60,7 @@ impl Default for Settings {
             taskbar: false,
             autostart: false,
             welcome: true,
+            tour: 0,
             updates: true,
             skipped: String::new(),
             edition: 0,
@@ -84,6 +87,11 @@ impl Settings {
             settings.taskbar = false;
             settings.welcome = true;
             settings.edition = 2;
+        }
+        if settings.edition < 3 {
+            // The phone is new, so everybody sees the tour once.
+            settings.tour = (!settings.welcome).into();
+            settings.edition = 3;
         }
         settings
     }

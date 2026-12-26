@@ -25,7 +25,9 @@ const answer = (time, input, output) => line("assistant", time, { id: "m" + time
 writeFileSync(join(home, ".claude/projects/magaza/a.jsonl"), [6, 5, 3, 2, 1].map((day, at) => line("user", day * 86400, { content: "Add a discount code box to the cart" }) + answer(day * 86400 - 9, [400, 900, 200, 650, 1200][at] * 1000, 40000)).join("") + line("user", 900, { content: "Add a discount code box to the cart" }) + answer(840, 1_500_000, 90_000))
 writeFileSync(join(home, "bin/claude.cmd"), "@echo Current session: 12%% used, resets 11pm (UTC)\r\n@echo Current week (all models): 31%% used, resets 11pm (UTC)\r\n")
 
-const env = { ...process.env, KAVRA_HOME: home, USERPROFILE: home, PATH: join(home, "bin") + ";" + process.env.PATH, KAVRA_CHECK_PORT: "9333", KAVRA_RELEASES: "http://127.0.0.1:9444/latest" }
+const env = { ...process.env, KAVRA_HOME: home, USERPROFILE: home, PATH: join(home, "bin") + ";" + process.env.PATH, KAVRA_CHECK_PORT: "9333", KAVRA_RELEASES: "http://127.0.0.1:9444/latest", KAVRA_RELAY: "http://127.0.0.1:9445" }
+// a server for the phone that only gives links
+createServer((ask, answer) => answer.end(JSON.stringify({ ok: true, result: { link: "https://t.me/KavraTestBot?start=" + "k".repeat(48), bot: "KavraTestBot", id: 1 } }))).listen(9445, "127.0.0.1")
 // a small GitHub with a newer version, whose file is first a wrong one
 const installer = readFileSync(join(here, "../Kavra-windows.exe")), digest = createHash("sha256").update(installer).digest("hex")
 let newer = false, right = false
@@ -56,7 +58,9 @@ await is(now => now.rise === 1, "the welcome opens"); photo("1-welcome.png")
 const full = Number(hand("area").split(" ")[0])
 const over = () => { const [x, y] = item("island").at.map(Math.round); return hand("at", x, y) }
 say(state().small && hand("taskbar") === "True", "at first Kavra is an island on the Windows taskbar")
-await press(spot("panel", "keep").at); await is(now => now.rise === 0 && !now.welcome, "the welcome closes"); await nap(1500); photo("1-island.png")
+await press(spot("panel", "keep").at); await is(now => now.tour === 1 && now.rise === 1 && !now.welcome, "then the tour starts"); await nap(500); photo("1-tour.png")
+await press(spot("panel", "next").at); await is(now => now.tour === 2, "its second page"); await nap(500); await press(spot("panel", "next").at); await is(now => now.tour === 3, "and the phone"); await nap(500); photo("1-tour-phone.png")
+await press(spot("panel", "next").at); await is(now => now.tour === 0 && now.rise === 0, "the tour ends"); await nap(1500); photo("1-island.png")
 say(over() === "KavraBar", `the island is in front: ${over()}`); hand("move", 420, full - 4); hand("click"); await nap(1500)
 say(over() === "KavraBar", `and stays there after a click on the taskbar: ${over()}`); photo("1-clicked.png"); hand("key", 0x1B); await nap(500)
 await press(item("island").at); await is(now => now.rise === 1, "the island opens on the taskbar"); await nap(500); photo("1-open.png")
@@ -91,6 +95,11 @@ const apps = await page.evaluate(() => invoke("all_apps")); say(apps.length > 5 
 const extra = apps.find(app => !app.pinned && !/explorer|notepad|edge|terminal/i.test(app.name)); await page.evaluate(key => invoke("pin", { key, on: true }), extra.key)
 await is(now => now.apps.some(app => app.key === extra.key && app.pinned && app.icon), `${extra.name} is added to the bar`)
 await page.evaluate(key => invoke("pin", { key, on: false }), extra.key); await is(now => !now.apps.some(app => app.key === extra.key), "and removed")
+
+// the phone
+await page.getByRole("tab", { name: "Phone" }).click(); await nap(600); photo("9-phone.png")
+await page.getByRole("button", { name: "Connect" }).click(); await until(() => page.locator("svg.code path").count(), "a code for the phone comes"); await nap(500); photo("9-phone-code.png")
+say(existsSync(join(folder, "phone.json")), "it is kept"); await page.getByRole("button", { name: "Cancel" }).click(); await until(() => !existsSync(join(folder, "phone.json")), "and forgotten")
 
 // a newer version
 say(await page.evaluate(() => invoke("look")) === "unknown", "without an answer from GitHub nothing happens"); newer = true

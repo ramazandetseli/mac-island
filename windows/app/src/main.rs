@@ -10,10 +10,12 @@ mod media;
 mod page;
 mod paint;
 mod panel;
+mod phone;
 mod shell;
 mod taskbar;
 mod update;
 mod watch;
+mod wire;
 mod words;
 
 use config::{note, Settings};
@@ -34,6 +36,8 @@ pub const NEWS: u32 = WM_APP + 1;
 pub const SETTINGS: u32 = WM_APP + 2;
 /// The settings window asks for a newer version.
 pub const LOOK: u32 = WM_APP + 3;
+/// It has changed something about the phone.
+pub const PHONE: u32 = WM_APP + 4;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Window {
@@ -144,6 +148,11 @@ fn main() {
         let _ = std::process::Command::new(program).arg("--guard").arg(std::process::id().to_string()).spawn();
     }
     *lock(&KAVRA.settings) = Settings::load();
+    if words.get(1).is_some_and(|word| word == "--pair") {
+        // Connects a phone to the shared bot and prints the link.
+        println!("{}", phone::invite().unwrap_or("no answer".into()));
+    }
+    phone::start();
     if let Err(trouble) = bar::run() {
         note(&format!("the bar: {trouble}"));
     }

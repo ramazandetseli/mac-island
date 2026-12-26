@@ -1,6 +1,6 @@
 //! The threads that keep the bar up to date. They sleep until Windows says that something happened.
 use crate::config::{home, note};
-use crate::{lock, media, news, shell, taskbar, App, Facts, Stage, Window, KAVRA};
+use crate::{lock, media, news, phone, shell, taskbar, App, Facts, Stage, Window, KAVRA};
 use kavra_core::{limits::Left, logs::Reader, Tool};
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
@@ -230,8 +230,10 @@ fn facts() {
         let busy = snapshot.working || KAVRA.looked_at.load(Relaxed);
         let lefts: Vec<Left> = lock(&KAVRA.claude).clone().into_iter().chain(reader.codex.clone()).collect();
         let next = Facts { snapshot, lefts };
-        if std::mem::replace(&mut *lock(&KAVRA.facts), next.clone()) != next {
+        let old = std::mem::replace(&mut *lock(&KAVRA.facts), next.clone());
+        if old != next {
             news();
+            phone::saw(&old, &next);
         }
         park_timeout(Duration::from_secs(if busy { 4 } else { 20 }));
     }
@@ -254,10 +256,12 @@ fn claude() {
             let found = usage().and_then(|text| Left::from_usage(&text, chrono::Local::now()));
             if let Some(found) = found {
                 *lock(&KAVRA.claude) = Some(found.clone());
+                let old = lock(&KAVRA.facts).clone();
                 let lefts = &mut lock(&KAVRA.facts).lefts;
                 lefts.retain(|left| left.tool != found.tool);
-                lefts.insert(0, found);
+                lefts.insert(0, found.clone());
                 news();
+                phone::saw(&old, &Facts { snapshot: Default::default(), lefts: vec![found] });
             }
         }
         park_timeout(Duration::from_secs(60));

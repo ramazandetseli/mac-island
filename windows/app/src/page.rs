@@ -1,6 +1,6 @@
 //! The settings window. It is a web page in a process of its own, so its browser is in memory only while the window is open.
 use crate::config::{note, Pin, Settings};
-use crate::{shell, update, words::l, LOOK, SETTINGS};
+use crate::{phone, shell, update, words::l, LOOK, PHONE, SETTINGS};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -29,7 +29,7 @@ fn change(act: impl FnOnce(&mut Settings)) {
 
 #[tauri::command]
 fn begin() -> Value {
-    json!({ "settings": Settings::load(), "version": update::VERSION })
+    json!({ "settings": Settings::load(), "version": update::VERSION, "tab": std::env::args().nth(2), "phone": phone::relay().is_some() })
 }
 
 #[tauri::command]
@@ -90,6 +90,39 @@ fn look() -> &'static str {
     }
 }
 
+#[tauri::command(async)]
+fn phone_now() -> Value {
+    phone::Saved::load().map_or(Value::Null, |saved| json!({ "connected": saved.chat != 0, "person": saved.person, "bot": saved.bot, "full": saved.full }))
+}
+
+#[tauri::command(async)]
+fn phone_connect() -> Value {
+    let Some(link) = phone::invite() else { return Value::Null };
+    tell(PHONE);
+    let (path, size) = phone::code(&link).unwrap_or_default();
+    json!({ "link": link, "path": path, "size": size })
+}
+
+#[tauri::command(async)]
+fn phone_allow(on: bool) {
+    phone::allow(on);
+    tell(PHONE);
+}
+
+#[tauri::command(async)]
+fn phone_forget() {
+    phone::forget();
+    tell(PHONE);
+}
+
+#[tauri::command(async)]
+fn telegram(link: String) {
+    if link.starts_with("https://t.me/") {
+        shell::com();
+        shell::open(&link);
+    }
+}
+
 #[tauri::command]
 fn quit(app: tauri::AppHandle) {
     tell(WM_CLOSE);
@@ -105,7 +138,7 @@ pub fn run() {
     let port = std::env::var("KAVRA_CHECK_PORT").ok().and_then(|port| port.parse::<u16>().ok()).map(|port| format!(" --remote-debugging-port={port}")).unwrap_or_default();
     let build = tauri::Builder::default()
         .manage(Known::default())
-        .invoke_handler(tauri::generate_handler![begin, save, all_apps, icon, pin, site, look, quit])
+        .invoke_handler(tauri::generate_handler![begin, save, all_apps, icon, pin, site, look, phone_now, phone_connect, phone_allow, phone_forget, telegram, quit])
         .setup(move |app| {
             let window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
                 .title(title)
