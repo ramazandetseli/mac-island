@@ -83,7 +83,6 @@ struct Command: Codable, Equatable {
             prompt(say("make it simple", "sadeleştir"), say("Simplify the code you just changed without changing its behavior.", "Son değiştirdiğin kodu davranışını bozmadan sadeleştir.")),
             press(say("approve", "onayla"), "return", ["code"]),
             press(say("stop now", "durdur"), "escape", ["code"]),
-            Command(say: say("ask me", "bana sor"), action: "ask", apps: ["code"]),
             Command(say: say("convert this", "bunu dönüştür"), action: "convert", apps: ["com.apple.finder"]),
             Command(say: say("next song", "sıradaki şarkı"), action: Song.Move.next.rawValue),
             Command(say: say("stop the music", "müziği durdur"), action: Song.Move.pause.rawValue),
@@ -147,7 +146,7 @@ struct Command: Codable, Equatable {
         }
         guard let data = try? Data(contentsOf: url),
               let list = try? JSONDecoder().decode([Command].self, from: data) else { return nil }
-        let clean = list.filter { !$0.say.isEmpty && ($0.type != nil || ["ask", "pilot", "convert"].contains($0.action ?? "") || $0.music != nil || $0.rehearsal != nil || $0.stroke != nil) }
+        let clean = list.filter { !$0.say.isEmpty && ($0.type != nil || ["pilot", "convert"].contains($0.action ?? "") || $0.music != nil || $0.rehearsal != nil || $0.stroke != nil) }
         let clash = clean.indices.contains { a in
             clean.indices.contains { b in
                 a < b && clean[a].say == clean[b].say

@@ -6,7 +6,6 @@ enum Mode {
 }
 
 enum Peek: Equatable {
-    case question(String)
     case finished(String, Int)
     case ready
     case broken
@@ -27,7 +26,6 @@ final class Store: ObservableObject {
     @Published var quiz: Quiz?
     @Published var quizProject = ""
     @Published var picked: Int?
-    @Published var asking = false
     @Published var working = false
     @Published var notice: String?
     @Published var swallowed: Date?
@@ -65,6 +63,9 @@ final class Store: ObservableObject {
     private var rhythm = Rhythm()
     @Published var lastKnock: Knock?
     @Published var steady = false
+    /// The panel is growing or shrinking. The light under it stays dark until it is there.
+    @Published var moving = false
+    private var moves = 0
     @Published var asks: [Ask] = []
     @Published var doorPage = 0
     @Published var ticks: Set<Int> = []
@@ -148,10 +149,6 @@ final class Store: ObservableObject {
     var showsSong: Song? { musicOn ? song : nil }
     @Published var copied = false
     private var offered: [URL] = []
-    @Published var scores: [String: Score] = [:]
-    @Published var auto = UserDefaults.standard.object(forKey: "auto") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(auto, forKey: "auto") }
-    }
 
     @Published var lipsOn = UserDefaults.standard.bool(forKey: "lips") {
         didSet { UserDefaults.standard.set(lipsOn, forKey: "lips") }
@@ -186,7 +183,6 @@ final class Store: ObservableObject {
     private lazy var reader = LogReader(home: FileManager.default.homeDirectoryForCurrentUser, ignored: folder.path)
     private var finished: [String: Int] = [:]
     private var ready = false
-    private var lastQuiz = Date.distantPast
     private var step = 0
     private var hold = Date.distantPast
     private var watching = false
@@ -205,10 +201,6 @@ final class Store: ObservableObject {
     init() {
         pilot = Pilot(folder: folder)
         remote = Remote(folder: folder, binary: Bundle.main.executablePath ?? "")
-        if let data = UserDefaults.standard.data(forKey: "scores"),
-           let saved = try? JSONDecoder().decode([String: Score].self, from: data) {
-            scores = saved
-        }
         lips.said = { [weak self] word in self?.hear(word) }
         lips.moved = { [weak self] gesture in
             self?.hear(LipReader.quiz[gesture == .nod ? 4 : 3])
@@ -245,12 +237,9 @@ final class Store: ObservableObject {
         pilot.strongest = { [weak self] in self?.strongest ?? false }
     }
 
-    var project: String { snapshot.latest?.project ?? "Kavra" }
-    var score: Score { scores[quiz == nil ? project : quizProject] ?? Score() }
-    var canAsk: Bool { snapshot.sessions.contains { !$0.edits.isEmpty } }
 
     var wing: CGFloat { notch.height + 26 }
-    var lively: Bool { watched || working || asking || converting || quiz != nil || focusing || showsSong?.playing == true }
+    var lively: Bool { watched || working || converting || quiz != nil || focusing || showsSong?.playing == true }
     var resting: Bool { mode == .closed && !lively && badges.isEmpty }
     var counts: Bool { focusing || badges.count == 1 || (badges.isEmpty && lively) }
     /// The first limit stands left of the notch and the others right of it.
@@ -273,7 +262,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
             let rows = CGFloat(max(1, (quotes.count + 3) / 4))
             let prices: CGFloat = marketOn ? rows * 40 + 30 : 0
             let rest: CGFloat = (showsSong == nil ? 0 : 50) + (shelf.isEmpty ? 0 : 68) + (focusing ? 48 : 0)
-            return CGSize(width: 610, height: notch.height + 84 + rowsOfWork + prices + rest)
+            return CGSize(width: 610, height: notch.height + 34 + rowsOfWork + prices + rest)
         case .quiz: return CGSize(width: 560, height: notch.height + (picked == nil ? 206 : 268) + (lipsOn ? 14 : 0))
         case .hole: return CGSize(width: canShelve && choices.isEmpty ? 580 : 460, height: notch.height + (choices.count > 3 ? 214 : 200))
         case .train: return CGSize(width: 440, height: notch.height + 216)
@@ -334,64 +323,17 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         if remote.owns(session.id) { return }
         let gone = Desk.idle > 60
         if gone { remote.finished(session) }
-        let changed = session.editTurn == session.turn && !session.edits.isEmpty
-        if auto, changed, !(gone && remote.active), quiz == nil, !studying, !focusing, !asking, Date().timeIntervalSince(lastQuiz) > 600 {
-            ask(session, open: false)
-        } else if mode == .closed {
+        if mode == .closed {
             show(.finished(session.project, session.files.count))
         }
     }
 
-    func askNow() {
-        if let session = snapshot.sessions.first(where: { !$0.edits.isEmpty }) {
-            ask(session, open: true)
-        }
-    }
-
-    private func ask(_ session: Session, open: Bool) {
-        guard !asking, !studying else { return }
-        asking = true
-        notice = nil
-        DispatchQueue.global(qos: .userInitiated).async { [folder] in
-            let made = Quiz.ask(session, folder: folder, language: turkish ? "Turkish" : "English")
-            DispatchQueue.main.async {
-                self.asking = false
-                guard !self.studying else { return }
-                guard let made else {
-                    if open {
-                        self.notice = L("No question came back. Check that \(session.tool.rawValue) works in Terminal.",
-                                        "Soru gelmedi. Terminalde \(session.tool.rawValue) çalışıyor mu, bak.")
-                    }
-                    return
-                }
-                self.lastQuiz = Date()
-                self.quizProject = session.project
-                self.picked = nil
-                self.quiz = made
-                if self.mode == .home {
-                    self.change(.quiz)
-                } else if self.lipsOn, self.mode == .closed || self.mode == .peek {
-                    self.hold = Date().addingTimeInterval(25)
-                    self.change(.quiz)
-                    self.watch()
-                } else if self.mode == .closed || self.mode == .peek {
-                    self.show(.question(session.edits.last?.file ?? session.project))
-                }
-            }
-        }
-    }
-
     func pick(_ index: Int) {
-        guard let quiz, picked == nil else { return }
+        guard quiz != nil, picked == nil else { return }
         leaning = nil
-        var score = scores[quizProject] ?? Score()
-        score.total += 1
-        if index == quiz.answer { score.right += 1 }
         withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) {
-            scores[quizProject] = score
             picked = index
         }
-        if let data = try? JSONEncoder().encode(scores) { UserDefaults.standard.set(data, forKey: "scores") }
         resize(size)
     }
 
@@ -521,10 +463,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
     private func run(_ command: Command) {
         pending = nil
         hold = Date().addingTimeInterval(20)
-        if command.action == "ask" {
-            change(.closed)
-            askNow()
-        } else if command.action == "convert" {
+        if command.action == "convert" {
             convertSelection()
         } else if command.action == "pilot" {
             startPilot(listening: false)
@@ -600,11 +539,12 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         let panel = mode == .knock
         guard let knock = rhythm.finish(at: time, longest: { side in panel ? 3 : (1...3).last { self.deeds[side.rawValue + "\($0)"] != nil } ?? 0 }) else { return }
         // The jolt of lifting the Mac comes just before the movement, so every tap waits a moment to see if it goes on.
-        later(max(0, rhythm.last + 0.45 - time)) { self.obey(knock, in: panel) }
+        later(max(0, rhythm.last + 0.45 - time)) { self.obey(knock, felt: self.rhythm.last, in: panel) }
     }
 
-    private func obey(_ knock: Knock, in panel: Bool) {
-        guard steady else { return }
+    private func obey(_ knock: Knock, felt time: Double, in panel: Bool) {
+        // A key or a click right after it means that the hand was only typing.
+        guard steady, Desk.sinceTouch > ProcessInfo.processInfo.systemUptime - time else { return }
         if panel {
             withAnimation(.easeOut(duration: 0.15)) { lastKnock = knock }
         } else if knocksOn, let text = deeds[knock.id], let deed = Deed(text) {
@@ -624,7 +564,6 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         case .keys(let keys): Command(say: "", keys: keys).stroke.map(Hands.press)
         case .space(let way): _ = touch.perform(.swipe(way))
         case .notch: return change(mode == .home ? .closed : .home)
-        case .ask: return askNow()
         case .focus: if focusing { return } else { startFocus() }
         case .whisper: return startPilot(listening: false)
         case .photo: return DispatchQueue.global(qos: .userInitiated).async { _ = Desk.run("/usr/sbin/screencapture", ["-ic"]) }
@@ -1295,7 +1234,8 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         let current = step
         let before = size
         var target = CGSize.zero
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
+        dim()
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.88)) {
             mode = next
             target = size
         }
@@ -1312,6 +1252,13 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         }
         resize(CGSize(width: max(before.width, target.width), height: max(before.height, target.height)))
         later(0.6) { if self.step == current { self.resize(self.size) } }
+    }
+
+    private func dim() {
+        moves += 1
+        let current = moves
+        moving = true
+        later(0.24) { if self.moves == current { self.moving = false } }
     }
 
     func later(_ seconds: Double, _ work: @escaping () -> Void) {

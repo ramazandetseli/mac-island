@@ -14,7 +14,6 @@ Sit in a library, mouth "find the bug", and Claude Code gets to work. Whisper "o
 - **Whisper.** Hold the right ⌥ key and whisper anything. An AI model looks at the buttons and text on screen and does it step by step.
 - **Learn this.** When a whispered task is done, Kavra can save it under a short phrase. Next time, mouth the phrase: the same steps run without AI and without a sound.
 - **Head.** Nod twice for "okay", shake for "skip".
-- **Questions about your code.** When an AI tool changes your code, the notch asks one short question about the change, so you still understand your own project.
 - **Tokens.** Today's and this week's tokens for every AI coding tool on your Mac: Claude Code, Codex, Antigravity, Cursor, OpenCode, Copilot and Gemini CLI. The count sits next to the notch while something is running, and in the panel when you rest the pointer on the notch.
 - **Black hole.** Drag an error, file or screenshot onto the notch and get a ready prompt on your clipboard.
 - **Convert.** Drop a PDF, document, picture or video on the notch and pick what it should become by mouthing "one", "two" or "three", or with a click.
@@ -22,7 +21,6 @@ Sit in a library, mouth "find the bug", and Claude Code gets to work. Whisper "o
 - **Music.** What is playing in YouTube, YouTube Music, Spotify, Apple Music or any other app, with buttons in the notch and two lip commands: "next song" and "stop the music".
 - **What is left.** The share of your Claude, Codex and Antigravity limits that is still free, next to the closed notch, with each app's own icon.
 - **Your week as a picture.** Seven buildings at night, one for each day, where every lit window is a number of tokens. Press the share button above the week in the panel, or **My week** on your phone. It shows numbers and tool names only, no projects and no prompts.
-- **Focus.** A 25 minute timer. If you look down at your phone for 30 seconds, the notch calls you back.
 - **Shelf.** Drop files on the right side of the notch, go to another app, and drag them out again. Or send them all with AirDrop.
 - **Phone.** Follow and run your Mac from Telegram, from anywhere: start a coding job, allow or refuse what it wants to do, stop it, see the screen, lock the Mac.
 - **Prices.** Currencies, gold, stocks and indexes in the notch, if you turn them on.
@@ -118,7 +116,7 @@ Turn on **Answer Claude Code from the notch** in the menu bar, or press **Connec
 
 Tap the metal to the left or right of the trackpad once, twice or three times. Choose **Tap beside the trackpad…** in the menu bar to pick what each does: music, volume, switching windows, copy and paste, Enter or Esc in an AI tool, opening an app, or one of your own commands.
 
-Kavra feels the taps with the motion sensor inside MacBooks with an M2 chip or newer. Apple does not document this sensor, so an update can break it, and it was tuned on one MacBook Air M2 on a desk. Taps count only while the Mac stands still on something firm: on your lap or while you carry it they are off, and they come back a few seconds after you put it down. The readings are used on the spot and never saved. Kavra listens only while this is turned on, and ignores taps right after you type or click.
+Kavra feels the taps with the motion sensor inside MacBooks with an M2 chip or newer. Apple does not document this sensor, so an update can break it, and it was tuned on one MacBook Air M2, on a desk and on a monitor arm. Taps count only while the Mac stands still: on your lap or while you carry it they are off, and they come back a few seconds after you put it down. The readings are used on the spot and never saved. Kavra listens only while this is turned on, and ignores taps right after you type or click.
 
 ## Phone
 
@@ -185,7 +183,6 @@ Kavra has no server, account or analytics.
 - **Microphone.** On only while you hold right ⌥. Apple's speech recognition turns the whisper into text, on your Mac when it supports your language there and on Apple's servers otherwise. The same recognition reads voice messages you send to the bot and what you say in the live screen; that sound comes from your phone, not from the Mac's microphone, and Kavra does not keep it.
 - **Your screen.** During whisper control, the text and button names of the window in front, including open documents, messages or terminal output, go to the AI tool with every step. Do not use it on windows you would not want to share.
 - **Your documents.** Dropping a file sends nothing. Study questions and translation send its text to your AI tool, only when you pick them.
-- **Your code.** For a question, the recent change goes to an AI tool you have installed, the one that made the change if possible. Files that look private, such as `.env` and keys, are left out. You can turn automatic questions off.
 - **Your phone.** Off until you connect it. The bot answers only the one Telegram account that scanned the code. What you write, the answers, permission requests and screenshots pass through Telegram, whose bot chats are not end-to-end encrypted. Whoever holds your unlocked phone can use your Mac, so lock both. The bot's key is kept in a file only your user can read. During the live screen, the picture and your touches pass through Cloudflare, which could technically see them.
 - **Accessibility.** Needed to notice the ⌥ key, read the window and type for you. No keystrokes are stored.
 

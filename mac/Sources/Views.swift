@@ -52,7 +52,9 @@ struct RootView: View {
         }
         .frame(width: store.size.width, height: store.size.height)
         .clipShape(shape)
-        .overlay(EdgeLight(shape: shape, ratio: open ? glow.ratio : rest, tint: open ? glow.tint : nil).opacity(open ? 1 : 0.75))
+        .overlay(EdgeLight(shape: shape, ratio: open ? glow.ratio : rest, tint: open ? glow.tint : nil, moving: store.moving)
+            .opacity(store.moving ? 0 : open ? 1 : 0.75)
+            .animation(store.moving ? .linear(duration: 0.04) : .easeOut(duration: 0.22), value: store.moving))
         .animation(.easeOut(duration: 0.25), value: store.lively)
         .animation(.easeOut(duration: 0.25), value: store.side)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -68,9 +70,9 @@ struct RootView: View {
         if store.mode == .tour { return (store.tourShare, nil) }
         if store.mode == .door { return (0.5, store.asks.first?.deletes == true ? .ember : .amber) }
         if let quiz = store.quiz, let picked = store.picked {
-            return picked == quiz.answer ? (1, .ice) : (store.score.ratio, .ember)
+            return picked == quiz.answer ? (1, .ice) : (0.4, .ember)
         }
-        return (store.score.ratio, nil)
+        return (0.3, nil)
     }
 
     @ViewBuilder private var content: some View {
@@ -95,6 +97,7 @@ struct EdgeLight: View {
     var shape: NotchShape
     var ratio: Double
     var tint: Color?
+    var moving = false
 
     var body: some View {
         let half = ratio / 2
@@ -103,7 +106,7 @@ struct EdgeLight: View {
             shape.trim(from: 0.5 - half, to: 0.5 + half).stroke(style, lineWidth: 5).blur(radius: 6).opacity(0.7)
             shape.trim(from: 0.5 - half, to: 0.5 + half).stroke(style, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
         }
-        .animation(.easeOut(duration: 0.7), value: ratio)
+        .animation(moving ? nil : .easeOut(duration: 0.4), value: ratio)
         .allowsHitTesting(false)
     }
 }
@@ -113,17 +116,18 @@ struct Wings: View {
 
     var body: some View {
         let closed = store.mode == .closed
-        let badges = closed ? store.badges : []
+        let home = store.mode == .home
+        let badges = closed || home ? store.badges : []
         HStack(spacing: 0) {
             HStack(spacing: 0) {
-                if !closed || store.lively { sign.frame(width: closed ? store.notch.height + 1 : nil) }
+                if home ? store.working || badges.isEmpty : !closed || store.lively { sign.frame(width: closed ? store.notch.height + 1 : nil).padding(.trailing, home && !badges.isEmpty ? 6 : 0) }
                 if let first = badges.first { Badge(tool: first.tool, left: first.left) }
             }
             .frame(width: closed ? store.side : nil)
             .frame(maxWidth: closed ? nil : .infinity, alignment: .leading)
             Spacer(minLength: store.notch.width)
             HStack(spacing: 0) {
-                if !closed || store.counts {
+                if home ? store.focusing || badges.isEmpty : !closed || store.counts {
                     Text(corner)
                         .font(.system(size: closed ? 11 : 13, weight: .semibold))
                         .monospacedDigit()
@@ -145,17 +149,17 @@ struct Wings: View {
     @ViewBuilder private var sign: some View {
         if store.mode == .tour {
             EmptyView()
-        } else if [.home, .quiz, .door].contains(store.mode) {
-            Text(store.mode == .quiz ? store.quizProject : store.mode == .door ? store.asks.first?.project ?? "" : store.project)
+        } else if [.quiz, .door].contains(store.mode) || (store.mode == .home && !store.working) {
+            Text(store.mode == .quiz ? store.quizProject : store.mode == .door ? store.asks.first?.project ?? "" : "Kavra")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.light)
                 .lineLimit(1)
         } else if store.watched {
             Image(systemName: "iphone").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.amber)
-        } else if store.showsSong?.playing == true, store.quiz == nil, !store.working, !store.asking, !store.converting {
+        } else if store.showsSong?.playing == true, store.quiz == nil, !store.working, !store.converting {
             Bars()
         } else {
-            Signal(working: store.working || store.asking || store.converting, waiting: store.quiz != nil)
+            Signal(working: store.working || store.converting, waiting: store.quiz != nil)
         }
     }
 
@@ -227,9 +231,6 @@ struct PeekView: View {
 
     private var message: String {
         switch store.peek {
-        case .question(let file):
-            let name = (file as NSString).lastPathComponent
-            return L("Do you know what changed in \(name)?", "\(name) içinde ne değişti, biliyor musun?")
         case .finished(let project, let count):
             return count == 0 ? L("\(project) is done", "\(project) bitti") : L("\(project) is done, \(count) files changed", "\(project) bitti, \(count) dosya değişti")
         case .ready:
@@ -258,32 +259,10 @@ struct HomeView: View {
             if let song = store.showsSong { SongView(store: store, song: song) }
             if !store.shelf.isEmpty { ShelfView(store: store) }
             if store.focusing { FocusView(store: store) }
-            HStack(spacing: 12) {
-                Text(store.notice ?? understanding)
-                    .font(.system(size: 12))
-                    .foregroundStyle(store.notice == nil ? Color.dim : Color.amber)
-                    .lineLimit(2)
-                Spacer()
-                if !store.focusing {
-                    Button(L("Focus, 25 min", "Odaklan, 25 dk")) { store.startFocus() }.buttonStyle(Pill(strong: false))
-                }
-                Button(store.asking ? L("Writing a question…", "Soru hazırlanıyor…") : L("Ask me", "Bana sor")) { store.askNow() }
-                    .buttonStyle(Pill(strong: true))
-                    .disabled(store.asking || !store.canAsk)
-            }
         }
         .padding(.horizontal, 22)
         .padding(.top, 12)
         .padding(.bottom, 18)
-    }
-
-    private var understanding: String {
-        let score = store.score
-        if !store.canAsk && score.total == 0 {
-            return L("Questions appear after an AI tool edits your code.", "Bir AI aracı kodunu değiştirince soru gelir.")
-        }
-        if score.total == 0 { return L("No answers yet in this project.", "Bu projede henüz cevabın yok.") }
-        return L("You got \(score.right) of \(score.total) in this project.", "Bu projede \(score.total) sorudan \(score.right) doğru.")
     }
 
     @ViewBuilder private var resume: some View {
@@ -294,7 +273,7 @@ struct HomeView: View {
                 .foregroundStyle(Color.light)
         } else {
             VStack(alignment: .leading, spacing: 4) {
-                Text(L("Latest work", "Son işler")).font(.system(size: 12)).foregroundStyle(Color.dim).frame(height: 16)
+                Text(store.notice ?? L("Latest work", "Son işler")).font(.system(size: 12)).foregroundStyle(store.notice == nil ? Color.dim : Color.amber).lineLimit(1).frame(height: 16)
                 ForEach(recent, id: \.key) { WorkRow(store: store, session: $0) }
             }
         }

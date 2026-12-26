@@ -35,7 +35,7 @@ The files are built on GitHub from this code; you can see each build under [Acti
 | A dock that can replace the taskbar | yes | |
 | Coding jobs, live screen and voice from your phone | | yes |
 | Control by lips, whispers and taps beside the trackpad | | yes |
-| Shelf, file conversion, focus timer, questions about your code | | yes |
+| Shelf, file conversion, study questions from your notes | | yes |
 
 Cursor's tokens are counted only on the Mac. Antigravity's limit too.
 

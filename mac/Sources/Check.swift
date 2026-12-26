@@ -78,6 +78,26 @@ import SwiftUI
         }
     }
 
+    static func taps(in text: String) -> [String] {
+        var knocker = Knocker(), rhythm = Rhythm(), found: [String: String] = [:], order: [String] = []
+        for line in text.split(separator: "\n") {
+            let parts = line.split(separator: ",")
+            guard parts.count == 6, parts[1] == "9", let time = Double(parts[2]), let x = Double(parts[3]), let y = Double(parts[4]), let z = Double(parts[5]) else { continue }
+            let phase = String(parts[0])
+            if found[phase] == nil {
+                found[phase] = ""
+                order.append(phase)
+            }
+            switch knocker.feel(x, y, z, at: time) {
+            case .knock(let side)?: rhythm.add(side, at: time)
+            case .other?: rhythm.clear()
+            default: break
+            }
+            if let knock = rhythm.finish(at: time, longest: { _ in 3 }), knocker.steady { found[phase, default: ""] += " \(knock.side == .left ? "L" : "R")\(knock.count)" }
+        }
+        return order.map { "\($0):\(found[$0] ?? "")" }
+    }
+
     static func run(_ store: Store, screen: NSScreen?, to folder: URL) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var lines = [
@@ -85,6 +105,11 @@ import SwiftUI
             "screen \(screen?.frame.size ?? .zero), safe area \(screen?.safeAreaInsets.top ?? 0), visible \(screen?.visibleFrame ?? .zero)",
             "notch \(store.notch), screen sides \(screen?.auxiliaryTopLeftArea ?? .zero) \(screen?.auxiliaryTopRightArea ?? .zero)",
         ]
+        for place in ["stand", "probe"] {
+            // Recordings of the motion sensor, if there are any: how many taps does the real code find in them?
+            let file = folder.deletingLastPathComponent().appendingPathComponent("old/\(place)/motion.csv")
+            if let text = try? String(contentsOf: file, encoding: .utf8) { lines += taps(in: text).map { "taps, \(place): " + $0 } }
+        }
         let poses: [(String, () -> Void)] = [
             ("1-idle", { store.plan = nil }),
             ("1b-idle-left", {

@@ -214,10 +214,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             door.state = store.doorOn ? .on : .off
             menu.addItem(door)
         }
-        let auto = NSMenuItem(title: L("Ask me when code changes", "Kod değişince bana sor"), action: #selector(toggleAuto), keyEquivalent: "")
-        auto.target = self
-        auto.state = store.auto ? .on : .off
-        menu.addItem(auto)
         let lips = NSMenuItem(title: L("Answer with my lips (uses the camera)", "Dudakla cevapla (kamera açılır)"), action: #selector(toggleLips), keyEquivalent: "")
         lips.target = self
         lips.state = store.lipsOn ? .on : .off
@@ -295,10 +291,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showTour() {
         store.startTour()
-    }
-
-    @objc private func toggleAuto() {
-        store.auto.toggle()
     }
 
     @objc private func toggleLips() {
