@@ -73,6 +73,7 @@ jobs:
           npm install --no-save --no-package-lock playwright-core@1.66.1
           node check.mjs ../target/release/kavra.exe ../photos
       - name: Talk to it through the shared bot
+        if: ${{ !cancelled() }}
         run: |
           taskkill //IM kavra.exe //F || true
           cd ../relay && npm ci --no-audit --no-fund
