@@ -255,6 +255,14 @@ export class Person extends DurableObject {
       const keys = await this.keys(slot)
       return answer({ text: "🔒 " + why(wanted, about, target.name, language), ...keys && { reply_markup: keys } })
     }
+    // An older Kavra does not say what it can do and takes words that it does not know for text to copy.
+    if (!about && !query && pressed(message.text) && await room.here()) {
+      const told = await this.ctx.storage.get("told") ?? {}
+      if (Date.now() - (told[target.room] ?? 0) > 6 * 60 * MINUTES) {
+        await this.ctx.storage.put("told", { ...told, [target.room]: Date.now() })
+        await answer({ text: say(language, `Kavra on ${target.name} is an older version, so some buttons and the language do not work there. Update it on that computer: github.com/ramazandetseli/mac-island/releases/latest`, `${target.name} üzerindeki Kavra eski sürüm. Bu yüzden bazı düğmeler ve dil orada çalışmaz. O bilgisayarda güncelle: github.com/ramazandetseli/mac-island/releases/latest`), link_preview_options: { is_disabled: true } })
+      }
+    }
     if (await room.pass(about ? { update, language, ...wanted && !message.text.startsWith("/") && { feature: wanted.id } } : { update })) return
     const text = say(language, `${target.name} is off, asleep or without Kavra, so nothing happened.`, `${target.name} kapalı, uykuda ya da Kavra açık değil. Bir şey yapmadım.`)
     if (query) return calm(text, { show_alert: true })
@@ -351,12 +359,12 @@ const profile = {
 }
 
 const commands = language => [
-  ["menu", "Show the buttons", "Düğmeleri göster"],
-  ["job", "Give Claude a job", "Claude'a iş ver"],
-  ["features", "What this computer can do", "Bu bilgisayar neler yapabiliyor"],
-  ["pc", "Choose the computer", "Bilgisayar seç"],
-  ["language", "Change the language", "Dili değiştir"],
-].map(([command, english, turkish]) => ({ command, description: say(language, english, turkish) }))
+  [["menu", "menu"], "Show the buttons", "Düğmeleri göster"],
+  [["job", "is"], "Give Claude a job", "Claude'a iş ver"],
+  [["features", "ozellikler"], "What this computer can do", "Bu bilgisayar neler yapabiliyor"],
+  [["pc", "pc"], "Choose the computer", "Bilgisayar seç"],
+  [["language", "dil"], "Change the language (Türkçe, English)", "Dili değiştir (Türkçe, English)"],
+].map(([names, english, turkish]) => ({ command: say(language, ...names), description: say(language, english, turkish) }))
 
 /// Fills in the bot's picture, name and words. Only when they differ, because Telegram allows few changes a day.
 async function introduce(env) {

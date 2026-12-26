@@ -82,9 +82,11 @@ await tell(ann, { data: lock.callback_data }); say(sent.text.includes("✓ Jobs"
 await pc.state("windows", { ...full, live_screen_view: "unsupported", selfie: "unsupported" }); await pc.ask("call/sendMessage", { text: "On" }); say(keys(last("sendMessage").body.reply_markup).includes("Photo of the screen"), "what opens on the computer opens in the bot")
 await tell(ann, { text: "/language" }); await tell(ann, { data: "~lang:tr" }); sent = last("sendMessage").body
 say(keys(sent.reply_markup).includes("🔒 Canlı ekran") && sent.text.includes("Türkçe") && await until(() => mac.news.at(-1).language === "tr" && pc.news.at(-1).language === "tr"), "the language changes, and every computer hears it")
-say(last("setMyCommands").body.scope.chat_id === 11 && last("setMyCommands").body.commands[0].description === "Düğmeleri göster", "the commands too, only for this person")
+say(last("setMyCommands").body.scope.chat_id === 11 && last("setMyCommands").body.commands.at(-1).command === "dil", "the commands too, only for this person")
 await tell(ann, { text: "Live screen" }); say(last("sendMessage").body.text.includes("sadece Mac"), "a button in the old language still works")
 await tell(can, { text: "Karnem" }); await until(() => other.got().at(-1).update.message.text === "Karnem"); say(!("feature" in other.got().at(-1)), "an old Kavra gets everything as before")
+say(last("sendMessage").body.text.includes("eski sürüm"), "and its person hears that it is old")
+const old = said.length; await tell(can, { text: "Karnem" }); await nap(80); say(said.length === old, "but not each time")
 await tell(can, { text: "/language" }); say(last("sendMessage").body.reply_markup.inline_keyboard[0][1].text === "✓ Türkçe", "each person has an own language")
 await pc.listen(); await until(() => pc.news.at(-1)?.hello); say(pc.news.at(-1).hello.language === "tr", "a computer hears it when it comes back")
 pc.news = []
