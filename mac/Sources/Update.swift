@@ -53,7 +53,7 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
     private var moved: (Double) -> Void = { _ in }
     private var done: (URL?) -> Void = { _ in }
 
-    static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
+    static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0" }
 
     static func look(at place: URL, _ found: @escaping (Release?) -> Void) {
         let request = URLRequest(url: place, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)

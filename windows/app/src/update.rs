@@ -41,7 +41,6 @@ pub fn watch() {
     sleep(Duration::from_secs(5));
     // By the clock on the wall, because a sleeping laptop stops every timer.
     let mut looked = 0;
-    let mut offered = (String::new(), 0);
     loop {
         let now = chrono::Local::now().timestamp();
         let settings = Settings::load();
@@ -54,9 +53,8 @@ pub fn watch() {
                     news();
                 }
                 // Whoever pressed Later is asked again a day after.
-                let again = offered.0 == release.version && now - offered.1 < 86_400;
+                let again = { let last = lock(&OFFERED); last.0 == release.version && now - last.1 < 86_400 };
                 if new && !again {
-                    offered = (release.version.clone(), now);
                     offer(release);
                 }
             }
@@ -74,7 +72,11 @@ pub fn look() {
     });
 }
 
+/// The version that was shown last, and when. It does not matter who asked for it.
+static OFFERED: std::sync::Mutex<(String, i64)> = std::sync::Mutex::new((String::new(), 0));
+
 fn offer(release: Release) {
+    *lock(&OFFERED) = (release.version.clone(), chrono::Local::now().timestamp());
     *lock(&KAVRA.ready) = Some(release.clone());
     let mut offer = lock(&KAVRA.offer);
     if offer.is_none() {
