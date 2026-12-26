@@ -1,6 +1,6 @@
 // Runs the built app on a real Windows desktop and uses it: node check.mjs <kavra.exe> <folder for the photos>
 import { execFileSync, spawn } from "node:child_process"
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs"
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs"
 import { join, resolve, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 import { tmpdir } from "node:os"
@@ -66,7 +66,9 @@ say(over() === "KavraBar", `and stays there after a click on the taskbar: ${over
 await press(item("island").at); await is(now => now.rise === 1, "the island opens on the taskbar"); await nap(500); photo("1-open.png")
 await press(item("island").at); await is(now => now.rise === 0, "and closes"); hand("move", 300, 200); await nap(4000)
 say(true, "cost on the taskbar: " + hand("cost", kavra.pid, 20))
-await press(item("island").at, "right"); await is(now => now.menu, "the island has a menu"); await nap(300); photo("1-menu.png"); await press(spot("menu", "Use the Kavra bar").at)
+await press(item("island").at, "right"); await is(now => now.menu, "the island has a menu"); await nap(300); photo("1-menu.png")
+await press(spot("menu", "left of my limits").at); await is(now => now.menu && !now.limits && !now.pill.join().includes("69"), "a switch in the menu turns the limits off"); await press(spot("menu", "left of my limits").at); await is(now => now.menu && now.limits && now.pill.join().includes("69"), "and on again")
+await press(spot("menu", "Use the Kavra bar").at)
 await is(now => !now.small, "one click changes to the Kavra bar"); await until(() => hand("taskbar") === "False", "and the Windows taskbar goes away"); await nap(1500)
 const work = Number(hand("area").split(" ")[1]); say(work < full && work > full - 120, `windows leave room for the bar: ${work} of ${full}`)
 photo("2-bar.png")
@@ -100,6 +102,11 @@ await page.evaluate(key => invoke("pin", { key, on: false }), extra.key); await 
 await page.getByRole("tab", { name: "Phone" }).click(); await nap(600); photo("9-phone.png")
 await page.getByRole("button", { name: "Connect" }).click(); await until(() => page.locator("svg.code path").count(), "a code for the phone comes"); await nap(500); photo("9-phone-code.png")
 say(existsSync(join(folder, "phone.json")), "it is kept"); await page.getByRole("button", { name: "Cancel" }).click(); await until(() => !existsSync(join(folder, "phone.json")), "and forgotten")
+
+// a job ends
+const jobs = join(home, ".claude/projects/magaza/b.jsonl"), told = (type, time, message) => line(type, time, message).replace('"sessionId":"a"', '"sessionId":"b"')
+writeFileSync(jobs, told("user", 5, { content: "Run the tests" }) + told("assistant", 3, { id: "b1", stop_reason: "tool_use", content: [], usage: { input_tokens: 10, output_tokens: 10 } })); await nap(24000)
+appendFileSync(jobs, told("assistant", 0, { id: "b2", stop_reason: "end_turn", content: [], usage: { input_tokens: 10, output_tokens: 10 } })); await is(now => now.pill.join().includes("Done: magaza"), "the island says that a job is done", 26000); photo("9-done.png")
 
 // a newer version
 say(await page.evaluate(() => invoke("look")) === "unknown", "without an answer from GitHub nothing happens"); newer = true

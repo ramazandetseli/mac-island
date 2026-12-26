@@ -28,6 +28,7 @@ const LOW: usize = 2;
 const OUTSIDE: usize = 3;
 const GONE: usize = 4;
 const NOTE: usize = 5;
+const DONE: usize = 6;
 
 enum Event {
     Move,
@@ -123,6 +124,12 @@ pub enum Act {
     /// The next page of the tour.
     Next,
     Phone,
+    /// The tour again, from its first page.
+    Tour,
+    /// The phone page of the settings.
+    Connection,
+    /// Turns a feature on or off, by the name it has in the settings.
+    Flip(&'static str),
     /// Never offer this version again.
     Skip,
     Quit,
@@ -176,6 +183,7 @@ pub struct Bar {
     pub song: Option<media::Song>,
     pub said: Option<String>,
     pub offer: Option<update::Offer>,
+    notice: Option<String>,
     light: bool,
 
     pill: Vec<(String, String, Colour)>,
@@ -287,6 +295,7 @@ impl Bar {
             song: None,
             said: None,
             offer: None,
+            notice: None,
             light: shell::light(),
             pill: vec![],
             time: Default::default(),
@@ -374,7 +383,9 @@ impl Bar {
     fn arrange(&mut self) {
         let now = chrono::Local::now().timestamp();
         self.pill.clear();
-        if self.settings.limits {
+        if let Some(notice) = &self.notice {
+            self.pill.push((String::new(), notice.clone(), ICE));
+        } else if self.settings.limits {
             for left in self.facts.lefts.iter().take(3) {
                 if let Some(least) = left.least(now) {
                     self.pill.push((left.tool.clone(), words::percent(least), tint(least)));
@@ -529,6 +540,11 @@ impl Bar {
                 self.said = None;
                 self.dirty = true;
             }
+            Event::Tick(DONE) => {
+                self.stop(DONE);
+                self.notice = None;
+                self.arrange();
+            }
             Event::Tick(_) => {}
             Event::News => self.refresh(),
             Event::Settings => {
@@ -584,6 +600,10 @@ impl Bar {
             } else if free && !self.panel_open && offer != self.offer && offer.as_ref().is_some_and(|offer| offer.share.is_none()) {
                 self.open_panel(true);
             }
+        }
+        if let Some(notice) = lock(&KAVRA.notice).take() {
+            self.notice = Some(notice);
+            self.timer(DONE, 7000);
         }
         if self.hop.as_ref().is_some_and(|(key, _)| self.apps.iter().any(|app| app.key == *key && !app.windows.is_empty())) {
             self.hop = None;
@@ -776,7 +796,12 @@ impl Bar {
             }
             Under::App(key) => self.click(&key),
             Under::Row(at) => {
-                let act = self.menu.take().and_then(|menu| menu.spots.into_iter().nth(at)).and_then(|spot| spot.act);
+                let act = self.menu.as_ref().and_then(|menu| menu.spots.get(at)).and_then(|spot| spot.act.clone());
+                if let Some(Act::Flip(name)) = act {
+                    // The menu stays, so that more than one can be changed.
+                    return self.act(Act::Flip(name));
+                }
+                self.menu = None;
                 self.pointed = None;
                 if let Some(act) = act {
                     self.act(act);
@@ -828,9 +853,25 @@ impl Bar {
             _ => return,
         };
         let mode = Some(if self.settings.taskbar { (l("Go back to the Windows taskbar", "Windows çubuğuna dön").into(), Act::Mode(false)) } else { (l("Use the Kavra bar", "Kavra barına geç").into(), Act::Mode(true)) });
-        if self.stage.small.is_some() {
-            let rest = [mode, None, Some((l("Settings", "Ayarlar").into(), Act::Settings)), Some((l("Quit Kavra", "Kavra'yı kapat").into(), Act::Quit))];
-            return self.show_menu(kind, rest.into());
+        if self.stage.small.is_some() || kind == Kind::Island {
+            let mut all = vec![mode, None];
+            for (name, text) in [
+                ("limits", l("Show what is left of my limits", "Kalan limitlerimi göster")),
+                ("music", l("Show music", "Müziği göster")),
+                ("done", l("Tell me when a job is done", "İş bitince haber ver")),
+                ("updates", l("Tell me about new versions", "Yeni sürüm çıkınca haber ver")),
+                ("autostart", l("Open when Windows starts", "Windows açılınca başlat")),
+            ] {
+                all.push(Some((text.into(), Act::Flip(name))));
+            }
+            all.push(None);
+            if phone::relay().is_some() {
+                all.push(Some((if phone::connected() { l("Phone connection…", "Telefon bağlantısı…") } else { l("Connect my phone…", "Telefonumu bağla…") }.into(), Act::Connection)));
+            }
+            all.push(Some((l("Show me around", "Turu tekrar göster").into(), Act::Tour)));
+            all.push(Some((l("Settings", "Ayarlar").into(), Act::Settings)));
+            all.push(Some((l("Quit Kavra", "Kavra'yı kapat").into(), Act::Quit)));
+            return self.show_menu(kind, all);
         }
         let mut all = vec![
             Some((l("Quick settings", "Hızlı ayarlar").into(), Act::Press("quick"))),
@@ -848,7 +889,7 @@ impl Bar {
         self.named = None;
         self.grow.goal = 0.0;
         let wide = rows.iter().flatten().map(|(text, _)| text.clone()).collect::<Vec<_>>().iter().map(|text| self.paint.measure(text, font(13.0, 400), 600.0).0).fold(0.0, f32::max);
-        let wide = (wide + 32.0).ceil().clamp(190.0, 320.0);
+        let wide = (wide + 32.0 + if switches(&rows) { 20.0 } else { 0.0 }).ceil().clamp(190.0, 320.0);
         let tall = 10.0 + rows.iter().map(|row| if row.is_some() { 31.0 } else { 11.0 }).sum::<f32>();
         let item = self.row.items.iter().find(|item| item.kind == kind);
         let middle = item.map_or(self.wide() / 2.0, |item| self.left + (item.from + item.to) / 2.0);
@@ -986,6 +1027,24 @@ impl Bar {
             Act::Next => {
                 let last = self.tour_pages();
                 if self.settings.tour >= last { self.open_panel(false) } else { crate::change(|settings| settings.tour += 1) }
+            }
+            Act::Tour => crate::change(|settings| settings.tour = 1),
+            Act::Connection => settings_window(Some("phone")),
+            Act::Flip(name) => {
+                let mut on = false;
+                crate::change(|settings| {
+                    if let Some(switch) = settings.switch(name) {
+                        *switch = !*switch;
+                        on = *switch;
+                    }
+                });
+                if name == "autostart" {
+                    shell::autostart(on);
+                }
+                if name == "music" {
+                    watch::rouse();
+                }
+                self.dirty = true;
             }
             Act::Phone => {
                 self.act(Act::Next);
@@ -1336,13 +1395,21 @@ impl Bar {
         self.paint.frame(area, 12.0, 1.0, Colour(0xffffff, 0.09));
         let mut y = area.y + 5.0;
         let mut at = 0;
+        let indent = if switches(&menu.rows) { 20.0 } else { 0.0 };
         for row in &menu.rows {
-            if let Some((text, _)) = row {
+            if let Some((text, act)) = row {
                 let place = Area::new(area.x + 5.0, y, area.w - 10.0, 31.0);
                 if self.pointed == Some(at) {
                     self.paint.fill(place, 8.0, Colour(0xffffff, 0.1));
                 }
-                self.paint.text(text, Area::new(place.x + 10.0, y, place.w - 18.0, 31.0), font(13.0, 400), LIGHT);
+                if let Act::Flip(name) = act {
+                    if self.settings.clone().switch(name).is_some_and(|on| *on) {
+                        let (x, y) = (place.x + 10.0, y + 16.0);
+                        self.paint.line((x, y), (x + 4.0, y + 4.0), 1.6, ICE);
+                        self.paint.line((x + 4.0, y + 4.0), (x + 11.0, y - 4.0), 1.6, ICE);
+                    }
+                }
+                self.paint.text(text, Area::new(place.x + 10.0 + indent, y, place.w - 18.0 - indent, 31.0), font(13.0, 400), LIGHT);
                 at += 1;
                 y += 31.0;
             } else {
@@ -1372,7 +1439,7 @@ impl Bar {
         let state = serde_json::json!({
             "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
             "name": self.named.is_some(), "menu": self.menu.as_ref().map(|menu| spots(&menu.spots)), "panel": spots(&self.spots), "pill": self.pill.iter().map(|(tool, text, _)| format!("{tool} {text}")).collect::<Vec<_>>(),
-            "said": self.said, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
+            "said": self.said, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
             "apps": self.apps.iter().map(|app| serde_json::json!({ "key": app.key, "name": app.name, "pinned": app.pinned, "windows": app.windows.len(), "icon": self.icons.get(&app.key).is_some_and(|icon| icon.is_some()) })).collect::<Vec<_>>(),
             "around": self.menu.as_ref().map(|menu| format!("{:?}", menu.kind)), "origin": self.origin,
         });
@@ -1385,6 +1452,10 @@ fn settings_window(tab: Option<&str>) {
     if let Err(trouble) = std::env::current_exe().and_then(|program| std::process::Command::new(program).arg("--settings").args(tab).spawn()) {
         note(&format!("settings: {trouble}"));
     }
+}
+
+fn switches(rows: &[Option<(String, Act)>]) -> bool {
+    rows.iter().flatten().any(|(_, act)| matches!(act, Act::Flip(_)))
 }
 
 fn rows(windows: &[Window]) -> Vec<Option<(String, Act)>> {

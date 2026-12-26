@@ -26,6 +26,10 @@ pub struct Settings {
     pub start: bool,
     pub island: bool,
     pub limits: bool,
+    /// The song on the panel, with its buttons.
+    pub music: bool,
+    /// The island says when a job is done.
+    pub done: bool,
     /// Kavra takes the place of the Windows taskbar. Otherwise it is only an island on it.
     pub taskbar: bool,
     pub autostart: bool,
@@ -57,6 +61,8 @@ impl Default for Settings {
             start: true,
             island: true,
             limits: true,
+            music: true,
+            done: true,
             taskbar: false,
             autostart: false,
             welcome: true,
@@ -121,6 +127,18 @@ impl Settings {
         let pins = self.pins.get_or_insert_default();
         pins.retain(|pin| pin.key != key);
         pins.extend(app);
+    }
+
+    /// The switches that the island's menu shows, by name.
+    pub fn switch(&mut self, name: &str) -> Option<&mut bool> {
+        Some(match name {
+            "limits" => &mut self.limits,
+            "music" => &mut self.music,
+            "done" => &mut self.done,
+            "updates" => &mut self.updates,
+            "autostart" => &mut self.autostart,
+            _ => return None,
+        })
     }
 
     fn tidy(mut self) -> Settings {

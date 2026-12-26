@@ -154,6 +154,10 @@ fn listen() {
     }
 }
 
+pub fn connected() -> bool {
+    paired().is_some()
+}
+
 fn paired() -> Option<Saved> {
     lock(&SAVED).clone().filter(|saved| saved.chat != 0)
 }
@@ -303,17 +307,22 @@ fn fetch(saved: &Saved, id: &str, name: Option<&str>) {
     saved.write(if done { l("It is in Downloads, in the Kavra folder.", "İndirilenler'de, Kavra klasöründe.") } else { l("I could not save it. Is the disk full?", "Kaydedemedim. Disk dolu olabilir mi?") }, None);
 }
 
-/// Tells the phone when a job is done and when a limit runs low.
+/// Tells the island and the phone when a job is done, and the phone when a limit runs low.
 pub fn saw(old: &Facts, new: &Facts) {
-    let Some(saved) = paired() else { return };
     let now = chrono::Local::now().timestamp();
+    let done = new.snapshot.sessions.iter().filter(|work| work.done && now - work.at < 300);
+    let done: Vec<_> = done.filter(|work| old.snapshot.sessions.iter().any(|before| before.id == work.id && before.tool == work.tool && !before.done)).collect();
+    if let Some(work) = done.first().filter(|_| lock(&KAVRA.settings).done) {
+        let name: String = project(&work.cwd, work.tool.title()).chars().take(24).collect();
+        *lock(&KAVRA.notice) = Some(l(format!("Done: {name}"), format!("Bitti: {name}")));
+        crate::news();
+    }
+    let Some(saved) = paired() else { return };
     let mut news = Vec::new();
-    for work in new.snapshot.sessions.iter().filter(|work| work.done && now - work.at < 300) {
-        if old.snapshot.sessions.iter().any(|before| before.id == work.id && before.tool == work.tool && !before.done) {
-            let prompt: String = work.prompt.chars().take(300).collect();
-            let name = project(&work.cwd, work.tool.title());
-            news.push(l(format!("Done: {name}\n\n{prompt}"), format!("Bitti: {name}\n\n{prompt}")));
-        }
+    for work in done {
+        let prompt: String = work.prompt.chars().take(300).collect();
+        let name = project(&work.cwd, work.tool.title());
+        news.push(l(format!("Done: {name}\n\n{prompt}"), format!("Bitti: {name}\n\n{prompt}")));
     }
     for left in &new.lefts {
         let before = old.lefts.iter().find(|before| before.tool == left.tool).and_then(|before| before.least(now));

@@ -301,7 +301,7 @@ fn songs() {
             park_timeout(Duration::from_secs(3600));
             continue;
         }
-        let song = media::now();
+        let song = if lock(&KAVRA.settings).music { media::now() } else { None };
         if std::mem::replace(&mut *lock(&KAVRA.song), song.clone()) != song {
             news();
         }

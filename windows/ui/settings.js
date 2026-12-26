@@ -1,4 +1,4 @@
-let settings = {}, version = "", tab = "look", found = null
+let settings = {}, version = "", tab = "features", found = null
 let pending = null
 let phone = null, code = null, trouble = ""
 function save(change) {
@@ -7,7 +7,7 @@ function save(change) {
   pending = { ...change }
   setTimeout(() => { invoke("save", { change: pending }); pending = null }, 30)
 }
-const tabs = { look: L("Appearance", "Görünüm"), act: L("Behaviour", "Davranış"), apps: L("Apps", "Uygulamalar"), phone: L("Phone", "Telefon"), kavra: "Kavra" }
+const tabs = { features: L("Features", "Özellikler"), look: L("Appearance", "Görünüm"), act: L("Behaviour", "Davranış"), apps: L("Apps", "Uygulamalar"), phone: L("Phone", "Telefon"), kavra: "Kavra" }
 
 const row = (title, control, note) => make("div", { class: "row" }, make("strong", {}, title), control, note && make("small", {}, note))
 function slide(title, name, low, high, step, show, note) {
@@ -32,7 +32,17 @@ const bar = () => [
     flip(L("Start button", "Başlat düğmesi"), "start"), flip(L("Clock", "Saat"), "clock"), flip(L("Names above the icons", "İkonların üstünde ad"), "names"),
 ]
 
+const link = (title, text, act, note) => row(title, make("button", { class: "soft", onclick: act }, text), note)
+
 const pages = {
+  features: () => [make("h1", {}, tabs.features), make("p", {}, L("Turn on what you want and off what you do not. The same switches are on the island: right-click it.", "İstediğini aç, istemediğini kapat. Aynı düğmeler adada da var: üstüne sağ tıkla.")),
+    flip(L("Show what is left of my limits", "Kalan limitlerimi göster"), "limits", L("Claude's comes from Claude Code's own usage command, Codex's from its logs. Nothing leaves your computer except that command's own request to Anthropic.", "Claude'unki Claude Code'un kendi kullanım komutundan, Codex'inki kendi kayıtlarından gelir. O komutun Anthropic'e sorusu dışında bilgisayarından bir şey çıkmaz.")),
+    flip(L("Tell me when a job is done", "İş bitince haber ver"), "done", L("The island says which project is done.", "Hangi projenin bittiği adada yazar.")),
+    flip(L("Show music", "Müziği göster"), "music", L("The song and its buttons, in the open island.", "Çalan şarkı ve düğmeleri, ada açılınca görünür.")),
+    tabs.phone && link(L("Phone", "Telefon"), phone?.connected ? L("Connected", "Bağlı") : L("Connect", "Bağla"), () => { tab = "phone"; render() }, L("News, limits and your week in Telegram.", "Haberler, limitler ve karnen Telegram'da.")),
+    flip(L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), "updates"),
+    flip(L("Open when Windows starts", "Windows açılınca başlat"), "autostart"),
+    link(L("Tour", "Tur"), L("Show me around", "Tekrar göster"), () => save({ tour: 1, welcome: false }))],
   look() {
     const looks = { night: [L("Night", "Gece"), "#11141c"], day: [L("Day", "Gündüz"), "#f4f6fa"], dusk: [L("Dusk", "Alacakaranlık"), "linear-gradient(180deg,#1d2444,#4a3a55 70%,#a9694a)"], auto: [L("Follow Windows", "Windows gibi"), "linear-gradient(90deg,#11141c 50%,#f4f6fa 50%)"], custom: [L("Your colour", "Kendi rengin"), settings.tint] }
     const picker = make("input", { type: "color", value: settings.tint, "aria-label": L("Your colour", "Kendi rengin") }); picker.oninput = () => save({ tint: picker.value, look: "custom" }); picker.onchange = render
@@ -50,8 +60,7 @@ const pages = {
   act: () => [make("h1", {}, tabs.act), make("p", {}, L("How Kavra stands at the bottom of your screen.", "Kavra ekranın altında nasıl dursun.")),
     row(L("Mode", "Mod"), make("div", { class: "pick" }, ...[[false, L("Windows taskbar", "Windows çubuğu")], [true, L("Kavra bar", "Kavra barı")]].map(([value, text]) => make("button", { "aria-pressed": settings.taskbar === value, onclick: () => { save({ taskbar: value, welcome: false }); render() } }, text))),
       settings.taskbar ? L("Kavra is your only bar. The Windows taskbar comes back when you close Kavra.", "Tek barın Kavra. Kapatınca Windows çubuğu geri gelir.") : L("Your taskbar stays as it is, and Kavra is a small island beside the clock.", "Çubuğun olduğu gibi kalır, Kavra saatin yanında küçük bir ada olur.")),
-    ...(settings.taskbar ? bar() : []),
-    flip(L("Open when Windows starts", "Windows açılınca başlat"), "autostart")],
+    ...(settings.taskbar ? bar() : [])],
   apps() {
     const list = make("div"), search = make("input", { type: "search", placeholder: L("Search your apps", "Uygulamalarında ara") })
     const show = () => {
@@ -91,8 +100,6 @@ const pages = {
   },
   kavra: () => [make("h1", {}, "Kavra"), make("p", {}, L("The black island in the bar. Click it to see your latest work, tokens and what is left of your limits.", "Bardaki siyah ada. Tıklayınca son işlerin, token'ların ve kalan limitlerin açılır.")),
     flip(L("Show the island", "Adayı göster"), "island"),
-    flip(L("Show what is left of my limits", "Kalan limitleri göster"), "limits", L("Claude's comes from Claude Code's own usage command, Codex's from its logs. Nothing leaves your computer except that command's own request to Anthropic.", "Claude'unki Claude Code'un kendi kullanım komutundan, Codex'inki kendi kayıtlarından gelir. O komutun Anthropic'e sorusu dışında bilgisayarından bir şey çıkmaz.")),
-    flip(L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), "updates"),
     row(L("Version", "Sürüm") + " " + version, make("button", { class: "soft", onclick: async event => {
       const button = event.target; button.disabled = true; button.textContent = L("Looking…", "Bakılıyor…")
       button.textContent = { newer: L("There is a new one, see the island", "Yenisi var, adaya bak"), current: L("Up to date", "Güncel") }[await invoke("look")] ?? L("GitHub did not answer", "GitHub cevap vermedi"); button.disabled = false
@@ -108,7 +115,7 @@ function render() {
 async function look() {
   const now = await invoke("phone_now"), changed = JSON.stringify(now) !== JSON.stringify(phone)
   phone = now; if (phone?.connected || !phone) { if (code && (phone?.connected || changed)) code = null }
-  if (changed && tab === "phone") render()
+  if (changed && (tab === "phone" || tab === "features")) render()
 }
 setInterval(() => { if (tab === "phone" && document.visibilityState === "visible") look() }, 1500)
 listen("settings", event => { const other = JSON.stringify(event.payload) !== JSON.stringify(settings); if (other && !document.activeElement?.matches("input[type=range], input[type=color]")) { settings = event.payload; render() } })

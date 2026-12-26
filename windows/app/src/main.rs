@@ -86,6 +86,8 @@ pub struct Kavra {
     pub claude: Mutex<Option<Left>>,
     pub song: Mutex<Option<media::Song>>,
     pub said: Mutex<Option<String>>,
+    /// A job that is done, for the island.
+    pub notice: Mutex<Option<String>>,
     /// A newer version that waits for an answer.
     pub offer: Mutex<Option<update::Offer>>,
     pub bar: AtomicIsize,
