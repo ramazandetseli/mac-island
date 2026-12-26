@@ -9,6 +9,8 @@ public static class Hand {
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
   [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint what, uint first, string second, uint flags);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr one, IntPtr two);
   public struct P { public int X, Y; }
   public static void Glide(int x, int y, int time) {
     P from; GetCursorPos(out from); var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -32,6 +34,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     'keys' { [Windows.Forms.SendKeys]::SendWait($part[1]) }
     'wall' { [void][Hand]::SystemParametersInfo(20, 0, $part[1], 3) }
     'open' { (New-Object -ComObject Shell.Application).UndoMinimizeALL() }
+    'shut' { $window = [Hand]::FindWindow([NullString]::Value, $part[1]); if ($window -ne [IntPtr]::Zero) { [void][Hand]::PostMessage($window, 16, [IntPtr]::Zero, [IntPtr]::Zero) } }
     'clear' { (New-Object -ComObject Shell.Application).MinimizeAll() }
     'size' { $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds; [Console]::Out.WriteLine("$($size.Width) $($size.Height)"); continue }
   }

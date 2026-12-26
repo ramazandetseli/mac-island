@@ -23,7 +23,7 @@ writeFileSync(join(home, "bin/claude.cmd"), "@echo Current session: 36%% used, r
 writeFileSync(join(home, ".claude/settings.json"), "{}")
 writeFileSync(join(home, "Kavra/settings.json"), JSON.stringify({ language, welcome: false, taskbar: true, tour: 0, edition: 3, season: false, door: true, updates: false, market: false }))
 const seal = generateKeyPairSync("ed25519"), raw = seal.publicKey.export({ type: "spki", format: "der" }).subarray(-32).toString("hex")
-const env = { ...process.env, USERPROFILE: home, KAVRA_HOME: home, PATH: join(home, "bin") + ";" + process.env.PATH, KAVRA_CHECK_PORT: "9333", KAVRA_BATTERY: "82", KAVRA_AIR: say("Home|Office|Neighbour|Cafe|eduroam", "Ev|Okul|Komşu|Kafe|eduroam"), KAVRA_RELAY: base, KAVRA_SEAL: raw }
+const env = { ...process.env, USERPROFILE: home, KAVRA_HOME: home, PATH: join(home, "bin") + ";" + process.env.PATH, KAVRA_CHECK_PORT: "9333", KAVRA_BATTERY: "82", KAVRA_AIR: say("Home|Office|Guest|Cafe|eduroam", "Ev|Okul|Misafir|Kafe|eduroam"), KAVRA_RELAY: base, KAVRA_SEAL: raw }
 
 const mouse = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", new URL("hand.ps1", import.meta.url).pathname.slice(1)], { stdio: ["pipe", "pipe", "inherit"] }), heard = [], waits = []
 createInterface({ input: mouse.stdout }).on("line", text => { const done = waits.shift(); done ? done(text) : heard.push(text) })
@@ -40,13 +40,13 @@ const reach = async (find, time = 700) => { await glide(find(), time); await nap
 await fetch(base)
 console.log(spawnSync("powershell", ["-NoProfile", "-Command", "Set-DisplayResolution -Width 1280 -Height 800 -Force"], { encoding: "utf8" }).stderr?.slice(0, 200))
 await nap(2500); const [wide, high] = (await hand("size")).split(" ").map(Number); console.log("screen", wide, high)
-spawnSync("powershell", ["-NoProfile", "-Command", "Get-ChildItem \"$env:PUBLIC/Desktop\",\"$env:USERPROFILE/Desktop\" -Filter *.lnk | Remove-Item -Force; Get-ChildItem \"$env:ProgramData/Microsoft/Windows/Start Menu/Programs\",\"$env:APPDATA/Microsoft/Windows/Start Menu/Programs\" -Recurse -Include Python*,IDLE*,R*,Blend*,*Private*,*MozillaMaint* | Remove-Item -Force -Recurse"]); await hand("wall", resolve("wall.png")); await hand("clear"); await nap(1500)
+spawnSync("powershell", ["-NoProfile", "-Command", "Get-ChildItem \"$env:PUBLIC/Desktop\",\"$env:USERPROFILE/Desktop\" -Filter *.lnk | Remove-Item -Force; Get-ChildItem \"$env:ProgramData/Microsoft/Windows/Start Menu/Programs\",\"$env:APPDATA/Microsoft/Windows/Start Menu/Programs\" -Recurse -Include Python*,IDLE*,R*,Blend*,*Private*,*MozillaMaint* | Remove-Item -Force -Recurse"]); await hand("wall", resolve("wall.png")); await hand("clear"); await hand("shut", "System Properties"); await nap(1500)
 spawnSync("taskkill", ["/IM", "notepad.exe", "/F"]); const notes = spawn("notepad.exe", { detached: true, stdio: "ignore" }); notes.unref(); await nap(2500); await hand("clear"); await nap(800)
 const kavra = spawn(program, { env, stdio: "ignore" }); await is(now => now.pill?.join().includes("64"), "the limit", 60000); await nap(4000); await hand("glide", wide * .5, high * .45, 200); await nap(1200)
 
 const scene = async (name, act) => {
   const film = spawn("ffmpeg", ["-y", "-loglevel", "error", "-f", "gdigrab", "-framerate", "30", "-draw_mouse", "1", "-i", "desktop", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "8", "-pix_fmt", "yuv444p", join(out, `${name}-${language}.mkv`)], { stdio: ["pipe", "inherit", "inherit"] })
-  await nap(1300); try { await act() } catch (trouble) { console.log("::warning::" + name + ": " + trouble.stack) } await nap(900)
+  await hand("shut", "System Properties"); await nap(1300); try { await act() } catch (trouble) { console.log("::warning::" + name + ": " + trouble.stack) } await nap(900)
   film.stdin.write("q"); await new Promise(done => film.on("exit", done)); await hand("glide", wide * .5, high * .45, 200); await nap(900)
 }
 await scene("bar", async () => {
