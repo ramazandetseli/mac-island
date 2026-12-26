@@ -13,9 +13,11 @@ pub fn count() {
     let today = chrono::Utc::now().date_naive();
     let last = std::fs::read_to_string(&place).unwrap_or_default();
     let Some(body) = kavra_core::alive::count(&last, today, update::VERSION) else { return };
+    // Written first, so that whoever closes Kavra right now is not counted a second time.
+    let _ = std::fs::write(&place, today.to_string());
     let sent = phone::relay().and_then(|relay| wire::ask(&relay, "", "POST", "/alive", "", body.to_string().as_bytes()));
-    if sent.is_some_and(|answer| answer.code == 200) {
-        let _ = std::fs::write(place, today.to_string());
+    if !sent.is_some_and(|answer| answer.code == 200) {
+        let _ = std::fs::write(place, last);
     }
 }
 
