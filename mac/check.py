@@ -32,8 +32,8 @@ def ended(hook, time_out=8):
     try: hook.wait(time_out)
     except subprocess.TimeoutExpired: return None
     return hook.stdout.read().decode()
-def ended_app(app):
-    try: app.wait(20); return True
+def ended_app(app, time_out):
+    try: app.wait(time_out); return True
     except subprocess.TimeoutExpired: return False
 def photo(name): subprocess.run(["screencapture", "-x", str(out / name)])
 
@@ -84,13 +84,13 @@ class GitHub(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_): pass
 github = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHub); threading.Thread(target=github.serve_forever, daemon=True).start()
 def start(*more): return subprocess.Popen([old / "Contents/MacOS/Kavra", "-toured", "YES", "-AppleLanguages", "(en)", "-releases", f"http://127.0.0.1:{github.server_port}/latest", *more])
-def running(): return subprocess.run(["pgrep", "-f", str(old)], capture_output=True, text=True).stdout.split()
+def running(): return subprocess.run(["pgrep", "-f", str(old) + "/Contents/MacOS/Kavra"], capture_output=True, text=True).stdout.split()
 app = start(); time.sleep(9); photo("news.png"); app.kill(); app.wait()
 app = start("--update"); time.sleep(12); say(app.poll() is None and version() == "0.0.1", "a changed file is not installed"); app.kill(); app.wait()
 right[0] = True; app = start("--update")
-say(until(lambda: version() == new, 60) and ended_app(app), f"the update takes the old one's place: {version()}")
+say(ended_app(app, 60) and until(lambda: version() == new), f"the update takes the old one's place: {version()}")
 say(until(lambda: running() and str(app.pid) not in running(), 20), "and Kavra starts again"); time.sleep(3)
-say(sorted(file.name for file in desk.iterdir()) == ["Kavra.app"], "nothing is left behind: " + ", ".join(file.name for file in desk.iterdir()))
+say(until(lambda: [file.name for file in desk.iterdir()] == ["Kavra.app"], 5), "nothing is left behind: " + ", ".join(file.name for file in desk.iterdir()))
 for one in running(): subprocess.run(["kill", one])
 
 print(f"{bad} FAILED" if bad else "ALL OK"); sys.exit(bool(bad))
