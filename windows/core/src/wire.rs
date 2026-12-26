@@ -115,6 +115,9 @@ impl Line {
     }
 }
 
+/// So many can be here at the same time.
+const GUESTS: usize = 32;
+
 pub struct Wire {
     pub port: u16,
     open: Arc<AtomicBool>,
@@ -127,13 +130,19 @@ impl Wire {
         let port = door.local_addr()?.port();
         let open = Arc::new(AtomicBool::new(true));
         let (still, all) = (open.clone(), Arc::new((secret, page, joined)));
+        let count = Arc::new(());
         std::thread::spawn(move || {
             for guest in door.incoming() {
                 if !still.load(Relaxed) {
                     break;
                 }
-                let (Ok(guest), all) = (guest, all.clone()) else { continue };
+                let (Ok(guest), all, one) = (guest, all.clone(), count.clone()) else { continue };
+                // One phone needs a few lines. Whoever opens hundreds only wants to keep the computer busy.
+                if Arc::strong_count(&count) > GUESTS {
+                    continue;
+                }
                 std::thread::spawn(move || {
+                    let _one = one;
                     let _ = serve(guest, port, &all.0, &all.1, &all.2);
                 });
             }
@@ -156,8 +165,9 @@ fn serve(mut guest: TcpStream, port: u16, secret: &str, page: &impl Fn(&str) -> 
     guest.set_write_timeout(Some(Duration::from_secs(25)))?;
     let mut head = Vec::new();
     let mut byte = [0];
+    let begin = std::time::Instant::now();
     while !head.ends_with(b"\r\n\r\n") {
-        if head.len() > 16_384 || guest.read(&mut byte)? == 0 {
+        if head.len() > 16_384 || begin.elapsed() > Duration::from_secs(25) || guest.read(&mut byte)? == 0 {
             return Ok(());
         }
         head.push(byte[0]);
@@ -294,5 +304,21 @@ mod tests {
         drop(wire);
         std::thread::sleep(Duration::from_millis(200));
         assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+    }
+
+    #[test]
+    fn a_crowd_cannot_keep_it_busy() {
+        let wire = Wire::start("secret".into(), |_| "page".into(), |_| {}).unwrap();
+        // They connect and say nothing.
+        let crowd: Vec<TcpStream> = (0..60).map(|_| TcpStream::connect(("127.0.0.1", wire.port)).unwrap()).collect();
+        std::thread::sleep(Duration::from_millis(300));
+        for guest in &crowd {
+            guest.set_read_timeout(Some(Duration::from_millis(20))).unwrap();
+        }
+        let gone = crowd.iter().filter(|guest| { let mut guest = *guest; matches!(guest.read(&mut [0]), Ok(0)) || matches!(guest.read(&mut [0]), Err(trouble) if trouble.kind() == std::io::ErrorKind::ConnectionReset) }).count();
+        assert!(gone >= 28, "{gone} were sent away");
+        drop(crowd);
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(visit(wire.port, "/secret", "").1.starts_with("HTTP/1.1 200"), "and then there is room again");
     }
 }
