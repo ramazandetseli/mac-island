@@ -1,3 +1,21 @@
+# 0.26.0
+
+## English
+
+- Windows: see your screen live on your phone and use it with your finger, from another network too. Allow it once in Kavra's settings under Phone, then press Live screen in the bot.
+- Windows: a click on the speaker or the network opens Kavra's own panel, with the volume of every app, the speakers and the Wi-Fi networks.
+- Windows: with the Kavra bar, the Windows key and Windows with S open Kavra's search, and the menu of Windows stays away.
+- Without Claude Code tokens the table shows how full Claude's 5 hour limit is, chats included. It looks again soon after you write to Claude.
+- Safer: the phone sees the whole wish before you allow it, hidden letters in commands are shown, and a project's own settings do not count for jobs from the phone. More in SECURITY.md.
+
+## Türkçe
+
+- Windows: ekranını telefonunda canlı gör, parmağınla kullan, başka ağdan da olur. Kavra'nın ayarlarında Telefon bölümünden bir kez izin ver, sonra bottan Canlı ekran'a bas.
+- Windows: hoparlöre ya da ağa tıklayınca Kavra'nın kendi paneli açılır. Her uygulamanın sesi, hoparlör seçimi ve Wi-Fi ağları orada.
+- Windows: Kavra barı açıkken Windows tuşu ve Windows ile S, Kavra'nın aramasını açar. Windows'un menüsü araya girmez.
+- Claude Code token'ı yoksa tabloda Claude'un 5 saatlik limitinin ne kadar dolduğu görünür, sohbetler dahil. Claude'a yazdıktan kısa süre sonra yenilenir.
+- Daha güvenli: telefonda izin vermeden önce isteğin tamamını görürsün, komutlara gizlenen harfler açığa çıkar, telefondan verilen işlerde projenin kendi ayarları geçmez. Ayrıntısı SECURITY.md'de.
+
 # 0.25.1
 
 ## English

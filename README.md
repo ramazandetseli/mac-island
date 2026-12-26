@@ -40,7 +40,9 @@ The files are built on GitHub from this code; you can see each build under [Acti
 | A dock that can replace the taskbar, with its own search | yes | |
 | Coding jobs from your phone, with your permission for each command | yes | yes |
 | Files from the shelf and a photo of the screen on your phone | yes | yes |
-| Live screen, selfie and voice from your phone | | yes |
+| Your screen live on the phone, with touch and typing | yes | yes |
+| Volume of each app and the Wi-Fi networks on the bar | yes | |
+| Selfie, voice messages and jobs on the screen from your phone | | yes |
 | Control by lips, whispers and taps beside the trackpad | | yes |
 | Word files, films and translations | | yes |
 
@@ -85,11 +87,13 @@ The bar is on the main screen only. A window on another virtual desktop does not
 
 **Answer Claude Code without leaving what you are doing.** When it asks for permission or has a question, the notch opens with the whole command and the buttons. The terminal keeps asking too, and the first answer counts. A command that can delete files is marked in red and needs a second press. The first start offers to connect it, which adds one line to `~/.claude/settings.json`; turning it off in the menu bar takes the line out again. In Claude Code's auto mode permission questions are rare, but Claude's own questions still come here.
 
-The Mac app does more: watch and use its screen live from your phone, control the Mac without a sound, turn a PDF into a Word file by dropping it on the notch. Everything is in the [Mac guide](mac/README.md).
+The Mac app does more: control the Mac without a sound, turn a PDF into a Word file by dropping it on the notch. Everything is in the [Mac guide](mac/README.md).
 
 ## Your data
 
 Kavra has no account, and by itself it sends nothing about you anywhere. Token counts come from the logs the tools keep on your own computer. What is left of the Claude limit comes from Claude Code's own `/usage` command, which asks Anthropic and does not use a model. The picture of your week holds numbers and tool names, no projects and no prompts. Features that do use the internet, such as phone control on the Mac, are off until you turn them on. If you connect your phone to the shared Telegram bot, the messages between the two pass through a [small server](relay/README.md) that does not store them; whoever runs it could in theory read them, so jobs, the screen and files stay closed until you open them on your computer. Prices come from Yahoo Finance, only if you turn them on and while the panel is open. Without any of this, Kavra only asks GitHub every 6 hours whether there is a new version, and you can turn that off too. The [Mac guide](mac/README.md#privacy) lists them all.
+
+What protects you when your phone controls the computer, and what does not, is in [SECURITY.md](SECURITY.md), in English and Turkish.
 
 ## Build it yourself
 

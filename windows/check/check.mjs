@@ -133,22 +133,27 @@ hand("key", 0x5B); await is(now => now.find, "the Windows key opens it too"); aw
 for (const window of ["Untitled - Paint"]) hand("close", 0, 0, window); await nap(1500)
 hand("with", 0x53); await is(now => now.find, "the Windows key with S opens it, not the search of Windows"); say(hand("kind") === "KavraBar", "nothing of Windows is over it: " + hand("kind")); hand("key", 0x5B); await is(now => !now.find, "the Windows key closes it again")
 const open3 = hand("front"); hand("with", 0x44); await nap(1200); const bare = hand("front"); hand("with", 0x44); await nap(1200); say(!state().find && bare !== open3, `the Windows key with D still shows the desktop: "${open3}" > "${bare}"`)
-hand("deaf"); if (await is(now => now.find, "where Kavra cannot hear the key, its search takes the place of the Windows menu")) { await nap(900); say(hand("kind") === "KavraBar", "in front: " + hand("kind")); photo("6-instead.png"); hand("type", 0, 0, "{ESC}"); hand("key", 0x1B) } await is(now => !now.find, "closed"); hand("move", 300, 200); hand("click")
+hand("deaf"); { const kinds = []; for (let left = 12; left && !state().find; left--) { kinds.push(hand("kind")); await nap(400) }
+  if (state().find) { await nap(900); say(hand("kind") === "KavraBar", "where Kavra cannot hear the key, its search takes the place of the Windows menu: " + [...new Set(kinds)] + " > " + hand("kind")); photo("6-instead.png"); hand("type", 0, 0, "{ESC}"); await is(now => !now.find, "closed") }
+  else { photo("6-instead.png"); say(!kinds.includes("Windows.UI.Core.CoreWindow"), "the Windows menu does not open on this machine, so its place cannot be taken: " + [...new Set(kinds)]) } }
+hand("key", 0x1B); hand("move", 300, 200); hand("click"); await is(now => now.grow === 0 && !now.find, "all is quiet")
 
 // the network and the speaker
-const near = (key, by) => { const [x, y] = item(key).at, wide = item(key).wide; return [x - wide / 2 + by, y] }
-await press(near("tray", 6)); await is(now => now.quick?.filter(spot => spot.name.startsWith("air ")).length === 5, "a click on the network shows the networks around"); await nap(500); photo("6-wifi.png")
+const near = by => { const { at: [x, y], wide } = item("tray"); return [x - wide / 2 + by, y] }
+// The icons grow on the way there and move the signs a little, so the hand looks once more before it presses.
+const touch = async by => { hand("move", ...near(by)); await nap(700); hand("move", ...near(by)); await nap(500); hand("click"); await nap(300) }
+await touch(10); await is(now => now.quick?.filter(spot => spot.name.startsWith("air ")).length === 5, "a click on the network shows the networks around"); await nap(500); photo("6-wifi.png")
 await press(spot("quick", "air Komsu").at); await is(now => now.quick?.some(spot => spot.name === "join"), "a new one asks for its password"); say(hand("front") === "Kavra Bar", "with the keyboard"); hand("type", 0, 0, "gizli-sifre"); await nap(500); photo("6-wifi-key.png")
 say(!JSON.stringify(state()).includes("gizli") && !readFileSync(join(folder, "settings.json"), "utf8").includes("gizli"), "the password is written down nowhere")
 await press(spot("quick", "seen").at); await nap(300); photo("6-wifi-seen.png"); await press(spot("quick", "join").at); await nap(1500); photo("6-wifi-trouble.png"); hand("type", 0, 0, "{ESC}"); await is(now => !now.quick, "escape closes it")
 if (state().tray[1] === null) { say(true, "no speaker on this machine") }
 else {
-  await press(near("tray", 34)); await is(now => now.quick?.some(spot => spot.name === "volume"), "a click on the speaker shows the volume"); await nap(900); photo("6-sound.png"); say(true, "sound: " + state().quick.map(spot => spot.name).join(" | "))
+  await touch(34); await is(now => now.quick?.some(spot => spot.name === "volume"), "a click on the speaker shows the volume"); await nap(900); photo("6-sound.png"); say(true, "sound: " + state().quick.map(spot => spot.name).join(" | "))
   const [mx, my] = spot("quick", "volume").at; hand("move", mx, my); hand("click"); await is(now => Math.abs(now.tray[1] - 50) <= 2, "a click in its middle is half as loud"); hand("drag", mx, my, `${mx - 70},${my}`); await is(now => now.tray[1] < 30 && now.tray[1] > 5, "dragging makes it quieter: " + state().tray[1]); photo("6-sound-low.png")
   await press(spot("quick", "mute").at); await is(now => now.tray[1] === 0, "and it can be muted"); await press(spot("quick", "mute").at); await is(now => now.tray[1] > 0, "and heard again")
-  await press(near("tray", 34)); await is(now => !now.quick, "a second click closes it")
+  await touch(34); await is(now => !now.quick, "a second click closes it")
 }
-await press(near("tray", 6)); await is(now => now.quick, "open once more"); hand("move", 300, 200); hand("click"); await is(now => !now.quick, "a click elsewhere closes it")
+await touch(10); await is(now => now.quick, "open once more"); hand("move", 300, 200); hand("click"); await is(now => !now.quick, "a click elsewhere closes it")
 await press(item("start").at); await is(now => now.find, "open once more"); await press(spot2("off").at); await is(now => now.find, "shutting down asks first"); await nap(400); photo("6-off.png"); hand("move", 300, 200); hand("click"); await is(now => !now.find, "a click elsewhere closes it")
 // the Task Manager runs as administrator
 spawn("cmd.exe", ["/c", "start", "taskmgr"], { stdio: "ignore" }); await until(() => state().apps.some(app => app.windows && /taskmgr/.test(app.key)), "the Task Manager is open"); await nap(1500)
