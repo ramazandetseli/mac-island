@@ -46,7 +46,7 @@ const is = (test, text, time) => until(() => test(state()), text, time)
 const photo = name => hand("photo", 0, 0, join(out, name))
 // Right after a click the bar may still be on its way, so these two wait for it.
 const patient = find => { for (let left = 100; left; left--) { const found = find(); if (found) return found; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50) } throw Error("not there: " + find) }
-const item = key => patient(() => state().items?.find(item => item.key === key || item.key.includes(key)))
+const item = key => patient(() => state().items?.find(item => item.key === key) ?? state().items?.find(item => item.key.includes(key)))
 const spot = (where, name) => patient(() => state()[where]?.find(spot => spot.name.includes(name)))
 const spot2 = name => patient(() => state().find?.spots.find(spot => spot.name === name))
 process.on("uncaughtException", trouble => { say(false, "the check stopped: " + trouble.stack); process.exit(1) })
