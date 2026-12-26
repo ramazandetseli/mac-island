@@ -160,16 +160,7 @@ import SwiftUI
             lines.append("\(name) \(store.size)")
             photograph(store, to: folder.appendingPathComponent(name + ".png"))
         }
-        // The settings, page by page.
-        store.posing = true
-        store.snapshot = sample
-        store.quotas = [Left(name: "Gemini", five: Left.Window(left: 77), week: Left.Window(left: 91))]
-        for page in SettingsView.Page.allCases {
-            store.section = page
-            let renderer = ImageRenderer(content: SettingsView(store: store))
-            renderer.scale = 2
-            if let image = renderer.cgImage { try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("settings-\(page.rawValue).png")) }
-        }
+        pages(store, to: folder)
         lines.append("claude logs:\n" + LogReader(home: FileManager.default.homeDirectoryForCurrentUser, ignored: "").inventory())
         for (name, week) in [("card", sample), ("card-real", LogReader(home: FileManager.default.homeDirectoryForCurrentUser, ignored: "").read())] {
             let report = Report(week)
@@ -224,6 +215,21 @@ import SwiftUI
         renderer.scale = 2
         guard let image = renderer.cgImage else { return }
         try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    /// The settings, page by page, in the language that is on now.
+    private static func pages(_ store: Store, to folder: URL, _ name: String = "settings") {
+        store.posing = true
+        store.readAssets()
+        store.snapshot = sample
+        store.plan = Left(name: "Claude", five: Left.Window(left: 64), week: Left.Window(left: 88))
+        store.quotas = [Left(name: "Gemini", five: Left.Window(left: 77), week: Left.Window(left: 91))]
+        for page in SettingsView.Page.allCases {
+            store.section = page
+            let renderer = ImageRenderer(content: SettingsView(store: store))
+            renderer.scale = 2
+            if let image = renderer.cgImage { try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("\(name)-\(page.rawValue).png")) }
+        }
     }
 
     /// Pictures of the interface alone, for the film on GitHub, and a test of what is written into Claude Code's settings.
@@ -281,6 +287,12 @@ import SwiftUI
             renderer.scale = 2
             if let image = renderer.cgImage { try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png")) }
         }
+        let spoken = Tongue.app
+        for language in [Tongue.en, .tr] {
+            Tongue.app = language
+            pages(store, to: folder, "settings-" + language.rawValue)
+        }
+        Tongue.app = spoken
         let home = folder.appendingPathComponent("home"), file = home.appendingPathComponent(".claude/settings.json"), backup = folder.appendingPathComponent("backup.json")
         func now() -> NSDictionary? { (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? NSDictionary }
         func check(_ good: Bool, _ text: String) { lines.append((good ? "ok   " : "FAIL ") + text) }
