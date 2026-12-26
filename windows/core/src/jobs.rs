@@ -13,6 +13,14 @@ pub enum Event {
     Paid,
 }
 
+/// So much of a question fits into a message.
+pub const SHOWN: usize = 2900;
+
+/// Nobody can say yes to what they do not see to its end.
+pub fn whole(detail: &str) -> bool {
+    clip(detail, SHOWN) == detail
+}
+
 pub fn clip(text: &str, most: usize) -> String {
     if text.chars().count() <= most { text.into() } else { text.chars().take(most - 1).collect::<String>() + "…" }
 }
@@ -123,6 +131,7 @@ mod tests {
         assert_eq!(asked("Write", json!({ "file_path": "a", "content": "evil" })), "a\nevil", "what is written is shown too");
         assert!(asked("Bash", json!({ "command": "ls", "dangerouslyDisableSandbox": true })).contains("dangerously"), "nothing is left out");
         assert_eq!(asked("Bash", json!({ "command": "ls \u{202e}x" })), "ls ⟨202E⟩x");
+        assert!(whole(&"a".repeat(SHOWN - 1)) && !whole(&"a".repeat(SHOWN + 1)) && !whole(&format!("{}rm", " ".repeat(SHOWN))), "a yes only to what is shown to its end");
         assert!(verdict(false, "no").contains("deny") && verdict(true, "").contains("allow"));
         assert_eq!(clip("abcdef", 4), "abc…");
     }
