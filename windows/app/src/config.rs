@@ -39,6 +39,8 @@ pub struct Settings {
     pub find_files: bool,
     pub engine: String,
     pub limits: bool,
+    /// Offer to connect Claude while its limit is not known.
+    pub offer_claude: bool,
     /// The song on the panel, with its buttons.
     pub music: bool,
     /// The island says when a job is done.
@@ -88,6 +90,7 @@ impl Default for Settings {
             find_files: true,
             engine: "google".into(),
             limits: true,
+            offer_claude: true,
             music: true,
             done: true,
             door: false,

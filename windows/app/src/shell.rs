@@ -558,9 +558,12 @@ pub fn lock_desk() {
 
 /// Finds a program the way a terminal does, but never in the folder where it would run. A project could bring a claude.cmd of its own.
 pub fn on_path(name: &str) -> Option<std::path::PathBuf> {
-    let places = std::env::var_os("PATH")?;
+    let places = std::env::var_os("PATH").unwrap_or_default();
     let ends = ["exe", "cmd", "bat"];
-    std::env::split_paths(&places).filter(|place| place.is_absolute()).find_map(|place| ends.iter().map(|end| place.join(format!("{name}.{end}"))).find(|file| file.is_file()))
+    // Installers often forget to tell Windows where they have put something, so the usual places count too.
+    let own = |name: &str, inside: &str| std::env::var_os(name).map(|place| Path::new(&place).join(inside));
+    let usual = [own("USERPROFILE", ".local\\bin"), own("LOCALAPPDATA", "Microsoft\\WinGet\\Links"), own("APPDATA", "npm"), own("USERPROFILE", ".claude\\local")];
+    std::env::split_paths(&places).chain(usual.into_iter().flatten()).filter(|place| place.is_absolute()).find_map(|place| ends.iter().map(|end| place.join(format!("{name}.{end}"))).find(|file| file.is_file()))
 }
 
 /// Nobody can see or use the desktop behind the lock screen.

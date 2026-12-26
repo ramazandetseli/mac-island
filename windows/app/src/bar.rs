@@ -203,6 +203,12 @@ pub enum Act {
     Part,
     /// Shows the typed password, or dots.
     Seen,
+    /// The newer version, from the line at the top of the panel. True installs it at once.
+    Ready(bool),
+    /// Installs Claude Code or signs in, in a window of its own.
+    Claude,
+    /// Never offer that again.
+    NoClaude,
     Quit,
 }
 
@@ -610,7 +616,7 @@ impl Bar {
             return menu.spots.iter().position(|spot| spot.area.holds(x, y)).map_or(Under::Nothing, Under::Row);
         }
         if self.panel_open && self.rise.value > 0.6 && self.panel_area().1.holds(x, y) {
-            return Under::Panel(self.spots.iter().position(|spot| spot.area.holds(x, y)));
+            return Under::Panel(self.spots.iter().rposition(|spot| spot.area.holds(x, y)));
         }
         if !self.zone().holds(x, y) {
             return Under::Nothing;
@@ -1525,11 +1531,19 @@ impl Bar {
             Act::Skip => {
                 if let Some(offer) = self.offer.clone() {
                     crate::change(|settings| settings.skipped = offer.release.version);
+                    *lock(&KAVRA.ready) = None;
                 }
                 self.open_panel(false);
             }
             Act::Dark => crate::live::dark(),
             Act::Slide(_) => {}
+            Act::Ready(now) => {
+                update::show(now);
+                self.offer = lock(&KAVRA.offer).clone();
+                self.wake();
+            }
+            Act::Claude => aside(crate::watch::connect_claude),
+            Act::NoClaude => crate::change(|settings| settings.offer_claude = false),
             Act::Mute(..) | Act::Out(_) | Act::Radio(_) | Act::Air(_) | Act::Join | Act::Part | Act::Seen => self.quick_act(act),
             Act::Quit => unsafe { PostQuitMessage(0) },
         }
@@ -1995,7 +2009,7 @@ impl Bar {
         let over = areas.iter().map(|area| (-area.x).max(-area.y).max(area.x + area.w - self.wide())).fold(0.0, f32::max);
         let state = serde_json::json!({
             "date": self.time.1, "over": over, "saving": crate::tray::saving(), "tray": [self.tray.net.map(i32::from), self.tray.sound.map(i32::from), self.tray.battery.map(|(left, _)| i32::from(left))],
-            "quick": self.quick.as_ref().map(|quick| spots(&quick.spots)), "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
+            "ready": lock(&KAVRA.ready).as_ref().map(|release| release.version.clone()), "missing": KAVRA.missing.load(Relaxed), "quick": self.quick.as_ref().map(|quick| spots(&quick.spots)), "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
             "name": self.named.is_some(), "menu": self.menu.as_ref().map(|menu| spots(&menu.spots)), "panel": spots(&self.spots), "pill": self.pill.iter().map(|(tool, text, _)| format!("{tool} {text}")).collect::<Vec<_>>(),
             "said": self.said, "ask": self.door.asks.first().map(|ask| &ask.detail), "sure": self.door.sure, "winter": self.winter(), "snows": self.snowing.elapsed() < SNOWS && !crate::tray::saving(), "find": self.launch.as_ref().map(|launch| serde_json::json!({ "text": launch.text, "picked": launch.picked, "spots": spots(&launch.spots) })), "hole": self.hole.as_ref().map(|hole| serde_json::json!({ "working": hole.working, "made": hole.made, "trouble": hole.trouble })), "shelf": self.shelf, "quotes": self.quotes.iter().map(|quote| format!("{} {}", quote.name, quote.price)).collect::<Vec<_>>(), "page": self.door.page, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
             "apps": self.apps.iter().map(|app| serde_json::json!({ "key": app.key, "name": app.name, "pinned": app.pinned, "windows": app.windows.len(), "icon": self.icons.get(&app.key).is_some_and(|icon| icon.is_some()) })).collect::<Vec<_>>(),

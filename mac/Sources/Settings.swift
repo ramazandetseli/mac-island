@@ -387,7 +387,7 @@ private struct GeneralPage: View {
                 atLogin = SMAppService.mainApp.status == .enabled
             }
         }
-        Setting(title: L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), note: L("Kavra looks every 6 hours and when the Mac wakes up.", "Kavra 6 saatte bir ve Mac uyanınca bakar.")) {
+        Setting(title: L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), note: L("Kavra looks every hour and when the Mac wakes up.", "Kavra saatte bir ve Mac uyanınca bakar.")) {
             Flip(title: L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), on: store.updatesOn) { store.updatesOn.toggle() }
         }
         Setting(title: L("Version ", "Sürüm ") + Updater.version, note: store.updateNote) {

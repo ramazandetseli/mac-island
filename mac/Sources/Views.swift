@@ -254,6 +254,7 @@ struct HomeView: View {
 
     var body: some View {
         VStack(spacing: 14) {
+            if let release = store.ready { ReadyView(store: store, version: release.version) }
             HStack(alignment: .top, spacing: 28) {
                 resume.frame(maxWidth: .infinity, alignment: .leading)
                 TokenView(snapshot: store.snapshot, plan: store.planText, lefts: store.lefts, share: store.shareReport, settings: store.showSettings, spent: store.spent).frame(width: 244)
@@ -280,6 +281,34 @@ struct HomeView: View {
                 ForEach(recent, id: \.key) { WorkRow(store: store, session: $0) }
             }
         }
+    }
+}
+
+/// Says at the top of the open notch that there is a newer version.
+struct ReadyView: View {
+    static let height: CGFloat = 36
+    @ObservedObject var store: Store
+    var version: String
+    @State private var over = false
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Circle().fill(Color.amber).frame(width: 6, height: 6)
+            Text(L("Update: Kavra \(version) is here", "Güncelleme var: Kavra \(version)")).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.light).lineLimit(1)
+            Spacer(minLength: 6)
+            Button(L("Update", "Güncelle")) {
+                store.showNews()
+                store.update()
+            }.buttonStyle(Pill(strong: true))
+        }
+        .padding(.leading, 13)
+        .padding(.trailing, 6)
+        .frame(height: Self.height)
+        .background(RoundedRectangle(cornerRadius: 11).fill(Color.amber.opacity(over ? 0.2 : 0.13)))
+        .contentShape(Rectangle())
+        .onHover { over = $0 }
+        .onTapGesture { store.showNews() }
+        .help(L("See what is new", "Yenilikleri gör"))
     }
 }
 

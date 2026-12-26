@@ -216,14 +216,14 @@ extension Store {
     /// Kavra --update takes the newest version without a question.
     static let atOnce = "--update"
 
-    /// Asks GitHub when Kavra starts and every 6 hours after that. It goes by the clock on the wall, because a sleeping Mac stops every timer.
+    /// Asks GitHub when Kavra starts and every hour after that. It goes by the clock on the wall, because a sleeping Mac stops every timer.
     func keepLooking() {
         if Date().timeIntervalSince(updateLooked) > Self.pause { lookForUpdate() }
-        later(min(600, Self.pause)) { self.keepLooking() }
+        later(min(300, Self.pause)) { self.keepLooking() }
     }
 
     /// The check script makes it shorter with -lookEvery.
-    private static let pause = UserDefaults.standard.object(forKey: "lookEvery").flatMap { Double("\($0)") } ?? 6 * 3600
+    private static let pause = UserDefaults.standard.object(forKey: "lookEvery").flatMap { Double("\($0)") } ?? 3600
 
     /// The network needs a moment after the Mac wakes up.
     func woke() {
@@ -264,6 +264,11 @@ extension Store {
             return change(.news)
         }
         if tries > 1 { later(15) { self.offerUpdate(tries: tries - 1) } }
+    }
+
+    /// A newer version, for as long as it is not installed. The notch says so at the top when it opens.
+    var ready: Release? {
+        release.flatMap { $0.newer(than: Updater.version) && updatesOn && UserDefaults.standard.string(forKey: Self.skipped) != $0.version ? $0 : nil }
     }
 
     func showNews() { if release != nil { change(.news) } }

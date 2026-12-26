@@ -120,6 +120,10 @@ pub struct Kavra {
     pub quotes: Mutex<Vec<kavra_core::market::Quote>>,
     /// A newer version that waits for an answer.
     pub offer: Mutex<Option<update::Offer>>,
+    /// A newer version, for as long as it is not installed. The panel says so at its top.
+    pub ready: Mutex<Option<kavra_core::release::Release>>,
+    /// Why Claude's limit is not known: 0 it is, 1 Claude Code is not here, 2 it does not answer, probably because nobody has signed in.
+    pub missing: std::sync::atomic::AtomicU8,
     pub bar: AtomicIsize,
     /// The last window in front.
     pub front: AtomicIsize,

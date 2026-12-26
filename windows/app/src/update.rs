@@ -36,7 +36,7 @@ pub fn ask() -> Option<Release> {
     Release::read(&String::from_utf8_lossy(&said.stdout), words::turkish())
 }
 
-/// Looks when Kavra starts and twice a day after that.
+/// Looks when Kavra starts and every hour after that.
 pub fn watch() {
     sleep(Duration::from_secs(5));
     // By the clock on the wall, because a sleeping laptop stops every timer.
@@ -45,18 +45,23 @@ pub fn watch() {
     loop {
         let now = chrono::Local::now().timestamp();
         let settings = Settings::load();
-        if settings.updates && now - looked > 6 * 3600 {
+        if settings.updates && now - looked >= 3600 {
             if let Some(release) = ask() {
                 looked = now;
+                let new = release.newer(VERSION) && release.version != settings.skipped;
+                let ready = new.then(|| release.clone());
+                if std::mem::replace(&mut *lock(&KAVRA.ready), ready.clone()) != ready {
+                    news();
+                }
                 // Whoever pressed Later is asked again a day after.
                 let again = offered.0 == release.version && now - offered.1 < 86_400;
-                if release.newer(VERSION) && release.version != settings.skipped && !again {
+                if new && !again {
                     offered = (release.version.clone(), now);
                     offer(release);
                 }
             }
         }
-        park_timeout(Duration::from_secs(600));
+        park_timeout(Duration::from_secs(300));
     }
 }
 
@@ -70,12 +75,22 @@ pub fn look() {
 }
 
 fn offer(release: Release) {
+    *lock(&KAVRA.ready) = Some(release.clone());
     let mut offer = lock(&KAVRA.offer);
     if offer.is_none() {
         *offer = Some(Offer { release, ..Default::default() });
     }
     drop(offer);
     news();
+}
+
+/// From the line at the top of the panel: what is new, and the update itself if it is wanted at once.
+pub fn show(now: bool) {
+    let Some(release) = lock(&KAVRA.ready).clone() else { return };
+    offer(release);
+    if now {
+        begin();
+    }
 }
 
 pub fn begin() {

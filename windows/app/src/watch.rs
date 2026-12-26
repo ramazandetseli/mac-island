@@ -293,6 +293,11 @@ fn claude() {
             before = used;
             chatted = false;
             let found = usage().and_then(|text| Left::from_usage(&text, chrono::Local::now()));
+            // Only what has never worked counts as missing. One silent moment does not.
+            let missing = if found.is_some() || lock(&KAVRA.claude).is_some() { 0 } else if shell::on_path("claude").is_none() { 1 } else { 2 };
+            if KAVRA.missing.swap(missing, Relaxed) != missing {
+                news();
+            }
             if let Some(found) = found {
                 *lock(&KAVRA.claude) = Some(found.clone());
                 if lock(&KAVRA.share).read(&found, chrono::Local::now()) {
@@ -308,6 +313,24 @@ fn claude() {
         }
         chatted |= chatting;
         park_timeout(Duration::from_secs(if KAVRA.looked_at.load(Relaxed) || chatting || chatted { 30 } else { 60 }));
+    }
+}
+
+/// Opens a window where the person sees everything: it installs Claude Code with the package manager of Windows, and then Claude's page asks to sign in.
+pub fn connect_claude() {
+    let quote = |path: &std::path::Path| format!("\"{}\"", path.display());
+    let done = crate::words::l("Done. You can close this window.", "Tamam. Bu pencereyi kapatabilirsin.");
+    let line = match shell::on_path("claude") {
+        Some(claude) => format!("{} auth login", quote(&claude)),
+        None => {
+            let links = std::env::var_os("LOCALAPPDATA").map(|place| std::path::Path::new(&place).join("Microsoft\\WinGet\\Links\\claude.exe")).unwrap_or_default();
+            format!("winget install --id Anthropic.ClaudeCode --exact --source winget && {} auth login", quote(&links))
+        }
+    };
+    const WINDOW: u32 = 0x10;
+    let line = format!("/D /S /C \"title Claude Code & {line} & echo. & echo {done} & pause\"");
+    if let Err(trouble) = Command::new("cmd").raw_arg(line).current_dir(home()).creation_flags(WINDOW).spawn() {
+        note(&format!("claude: {trouble}"));
     }
 }
 

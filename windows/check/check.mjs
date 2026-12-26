@@ -188,6 +188,8 @@ appendFileSync(jobs, told("assistant", 0, { id: "b2", stop_reason: "end_turn", c
 say(await page.evaluate(() => invoke("look")) === "unknown", "without an answer from GitHub nothing happens"); newer = true
 say(await page.evaluate(() => invoke("look")) === "newer", "a newer version is found"); await is(now => now.offer?.version === "9.9.9" && now.rise === 1, "the island says what is new"); await nap(500); photo("9-update.png")
 await press(spot("panel", "update").at); await is(now => now.offer?.trouble, "a wrong file is not installed"); await press(spot("panel", "later").at); await is(now => now.rise === 0, "later closes it")
+hand("move", 300, 200); await nap(600); await press(item("island").at); await is(now => now.rise === 1 && now.ready === "9.9.9" && now.panel.some(spot => spot.name === "ready now"), "from then on the panel says at its top that there is an update"); await nap(600); photo("9-ready.png")
+{ const { at: [x, y] } = spot("panel", "ready"); await press([x - 150, y]) } await is(now => now.panel.some(spot => spot.name === "later"), "a click on it shows what is new"); await press(spot("panel", "later").at); await is(now => now.rise === 0, "and later closes that too")
 
 // drag an icon to another place, and out of the bar
 const keys = () => state().apps.filter(app => app.pinned).map(app => app.key), first = keys()
@@ -216,10 +218,10 @@ await press(item("island").at, "right"); await is(now => now.menu, "the island's
 kavra.kill(); await until(() => hand("taskbar") === "True", "Kavra is killed and the Windows taskbar comes back")
 // a small laptop on its battery: 819 by 614, which is less than a 1366 by 768 screen at 125%
 newer = false; await nap(1500)
-const small = spawn(program, { env: { ...env, KAVRA_SCALE: "1.25", KAVRA_BATTERY: "22" }, stdio: "ignore" })
+const small = spawn(program, { env: { ...env, PATH: process.env.PATH, KAVRA_SCALE: "1.25", KAVRA_BATTERY: "22" }, stdio: "ignore" })
 await is(now => now.saving && now.tray?.[2] === 22 && now.items.some(item => item.key === "tray"), "a laptop without its cable", 40000); await nap(1500); photo("13-laptop.png")
 const fits = async (what, open) => { await is(open, what); await nap(700); say(state().over <= 0, `${what} fits a small screen (${state().over})`); photo(`13-laptop-${what.split(" ").at(-1)}.png`) }
-await press(item("island").at); await fits("the panel", now => now.rise === 1); await press(item("island").at); await is(now => now.rise === 0, "closed")
+await press(item("island").at); await is(now => now.missing === 1, "without Claude Code its limit is not known"); await fits("the panel", now => now.rise === 1 && now.panel.some(spot => spot.name === "claude")); await press(spot("panel", "no claude").at); await is(now => !now.panel.some(spot => spot.name === "claude"), "the offer to install it goes away for good"); await press(item("island").at); await is(now => now.rise === 0, "closed")
 await press(item("start").at); await fits("the search", now => now.find); hand("type", 0, 0, "{ESC}"); await is(now => !now.find, "closed")
 await press(item("island").at, "right"); await fits("the menu", now => now.menu); await press(spot("menu", "Show me around").at); await is(now => now.tour === 1 && now.rise === 1, "the tour"); let widest = 0
 for (let page = 2; page <= 4; page++) { await press(spot("panel", "next").at); await is(now => now.tour === page, "page " + page); await nap(400); widest = Math.max(widest, state().over) } say(widest <= 0, "the tour fits too")

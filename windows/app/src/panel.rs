@@ -96,7 +96,27 @@ fn wish(tool: &str) -> String {
     }
 }
 
+/// How high a line at the top of the panel is.
+const STRIP: f32 = 44.0;
+
 impl Bar {
+    /// What the panel says at its top: that a newer version waits, and that Claude is not connected.
+    fn strips(&self) -> Vec<(&'static str, String, Vec<(&'static str, &'static str, Act)>)> {
+        use std::sync::atomic::Ordering::Relaxed;
+        let mut all = Vec::new();
+        if let Some(release) = crate::lock(&crate::KAVRA.ready).as_ref() {
+            let version = &release.version;
+            all.push(("ready", l(format!("Update: Kavra {version} is here"), format!("Güncelleme var: Kavra {version}")), vec![("ready now", l("Update", "Güncelle"), Act::Ready(true))]));
+        }
+        let missing = crate::KAVRA.missing.load(Relaxed);
+        if missing != 0 && self.settings.limits && self.settings.offer_claude {
+            let text = if missing == 1 { l("To see Claude's limit, Kavra needs Claude Code", "Claude limitini görmek için Claude Code lazım") } else { l("To see Claude's limit, sign in to Claude Code", "Claude limitini görmek için Claude Code'a giriş yap") };
+            let name = if missing == 1 { l("Install", "Kur") } else { l("Sign in", "Giriş yap") };
+            all.push(("claude", text.to_string(), vec![("claude", name, Act::Claude), ("no claude", l("No need", "Gerek yok"), Act::NoClaude)]));
+        }
+        all
+    }
+
     pub fn panel_height(&mut self) -> f32 {
         if self.settings.welcome {
             return 262.0;
@@ -115,7 +135,7 @@ impl Bar {
             return 132.0 + offer.release.news.iter().map(|line| self.news_height(line)).sum::<f32>();
         }
         let snapshot = &self.facts.snapshot;
-        118.0 + self.below() + (25.0 + snapshot.sessions.len() as f32 * 45.0).max(131.0 + snapshot.rows.len() as f32 * 23.0).max(170.0)
+        118.0 + self.strips().len() as f32 * STRIP + self.below() + (25.0 + snapshot.sessions.len() as f32 * 45.0).max(131.0 + snapshot.rows.len() as f32 * 23.0).max(170.0)
     }
 
     fn hot(&mut self, name: &str, area: Area, act: Option<Act>, hint: String) -> bool {
@@ -159,6 +179,28 @@ impl Bar {
         self.tool("share", &mut edge, y, snapshot.days.iter().any(|day| *day > 0).then_some(Act::Share), l("Make a picture of my week", "Haftamın karnesini hazırla"));
         let head = snapshot.sessions.first().map(|work| folder(&work.cwd)).filter(|name| !name.is_empty()).unwrap_or("Kavra").to_string();
         self.paint.text(&head, Area::new(left, y, edge - left, 28.0), font(13.0, 600), LIGHT);
+
+        let mut y = y;
+        for (name, text, pills) in self.strips() {
+            y += STRIP;
+            let place = Area::new(left - 8.0, y - 6.0, right - left + 16.0, STRIP - 8.0);
+            self.paint.fill(place, 11.0, AMBER.solid(0.13));
+            let news = name == "ready";
+            if news && self.hot("ready", place, Some(Act::Ready(false)), l("See what is new", "Yenilikleri gör").into()) {
+                self.paint.fill(place, 11.0, AMBER.solid(0.08));
+            }
+            self.paint.fill(Area::new(place.x + 14.0, place.y + place.h / 2.0, 0.0, 0.0).grown(3.0), 3.0, AMBER);
+            let mut edge = place.x + place.w - 5.0;
+            for (at, (name, text, act)) in pills.into_iter().enumerate() {
+                let wide = self.paint.measure(text, font(12.0, 600), 300.0).0 + 26.0;
+                let pill = Area::new(edge - wide, place.y + 4.0, wide, place.h - 8.0);
+                let on = self.hot(name, pill, Some(act), String::new());
+                self.paint.fill(pill, pill.h / 2.0, LIGHT.solid(if at == 0 { if on { 1.0 } else { 0.92 } } else if on { 0.2 } else { 0.12 }));
+                self.paint.text(text, pill, font(12.0, 600).side(Side::Middle), if at == 0 { Colour(0x0b0d13, 1.0) } else { LIGHT });
+                edge -= wide + 6.0;
+            }
+            self.paint.text(&text, Area::new(place.x + 27.0, place.y, edge - place.x - 32.0, place.h), font(12.5, 600), LIGHT);
+        }
 
         let table = right - 262.0;
         let (y, wide) = (y + 40.0, table - 26.0 - left);

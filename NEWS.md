@@ -1,3 +1,15 @@
+# 0.26.1
+
+## English
+
+- When there is a newer version, the opened Kavra says so at its top, with a button to install it. It looks every hour now.
+- Windows: Kavra finds Claude Code in the usual places too. If it is missing or nobody has signed in, the panel offers to do that with one click, so Claude's limit shows up.
+
+## Türkçe
+
+- Yeni sürüm varsa Kavra'yı açınca en üstte "Güncelleme var" yazar, yanındaki düğmeyle kurulur. Artık saatte bir bakıyor.
+- Windows: Kavra, Claude Code'u alışılmış klasörlerde de arıyor. Kurulu değilse ya da giriş yapılmamışsa panelden tek tıkla kurup giriş yapabilirsin, Claude'un limiti görünür.
+
 # 0.26.0
 
 ## English
