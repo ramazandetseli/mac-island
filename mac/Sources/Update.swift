@@ -218,13 +218,16 @@ extension Store {
 
     /// Asks GitHub when Kavra starts and every 6 hours after that. It goes by the clock on the wall, because a sleeping Mac stops every timer.
     func keepLooking() {
-        if Date().timeIntervalSince(updateLooked) > 6 * 3600 { lookForUpdate() }
-        later(600) { self.keepLooking() }
+        if Date().timeIntervalSince(updateLooked) > Self.pause { lookForUpdate() }
+        later(min(600, Self.pause)) { self.keepLooking() }
     }
+
+    /// The check script makes it shorter with -lookEvery.
+    private static let pause = UserDefaults.standard.object(forKey: "lookEvery").flatMap { Double("\($0)") } ?? 6 * 3600
 
     /// The network needs a moment after the Mac wakes up.
     func woke() {
-        later(20) { if Date().timeIntervalSince(self.updateLooked) > 6 * 3600 { self.lookForUpdate() } }
+        later(20) { if Date().timeIntervalSince(self.updateLooked) > Self.pause { self.lookForUpdate() } }
     }
 
     func lookForUpdate(asked: Bool = false) {

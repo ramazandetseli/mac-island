@@ -74,17 +74,23 @@ old = desk / "Kavra.app"; subprocess.run(["ditto", mount / "Kavra.app", old], ch
 def version(): return plistlib.loads((old / "Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
 new, about = version(), plistlib.loads((old / "Contents/Info.plist").read_bytes()); about["CFBundleShortVersionString"] = "0.0.1"
 (old / "Contents/Info.plist").write_bytes(plistlib.dumps(about)); subprocess.run(["codesign", "--force", "--sign", "-", old], check=True)
-right = [False]
+right, there = [False], [False]
 class GitHub(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         digest = hashlib.sha256(data).hexdigest()
-        body = (data if right[0] else data[:-1] + b"x") if self.path == "/file" else json.dumps({"tag_name": "v" + new, "body": "## English\n\n- New things\n", "assets": [
+        body = (data if right[0] else data[:-1] + b"x") if self.path == "/file" else json.dumps({"tag_name": "v" + (new if there[0] else "0.0.1"), "body": "## English\n\n- New things\n", "assets": [
             {"name": "Kavra-mac.dmg", "digest": "sha256:" + digest, "browser_download_url": f"http://127.0.0.1:{self.server.server_port}/file"}]}).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
     def log_message(self, *_): pass
 github = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHub); threading.Thread(target=github.serve_forever, daemon=True).start()
 def start(*more): return subprocess.Popen([old / "Contents/MacOS/Kavra", "-toured", "YES", "-AppleLanguages", "(en)", "-releases", f"http://127.0.0.1:{github.server_port}/latest", *more])
 def running(): return subprocess.run(["pgrep", "-f", str(old) + "/Contents/MacOS/Kavra"], capture_output=True, text=True).stdout.split()
+# Nothing new when it starts, and a while later there is.
+def mode():
+    try: return (out / "live.txt").read_text().strip().splitlines()[-1].split()[2].strip(",")
+    except OSError: return ""
+(out / "live.txt").unlink(missing_ok=True); app = start("-lookEvery", "3", "--live", str(out)); time.sleep(10); say(mode() == "closed", "without a new version it stays quiet: " + mode())
+there[0] = True; say(until(lambda: mode() == "news", 25), "a new version is told while Kavra runs: " + mode()); app.kill(); app.wait()
 app = start(); time.sleep(9); photo("news.png"); app.kill(); app.wait()
 app = start("--update"); time.sleep(12); say(app.poll() is None and version() == "0.0.1", "a changed file is not installed"); app.kill(); app.wait()
 right[0] = True; app = start("--update")
