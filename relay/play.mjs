@@ -1,6 +1,8 @@
 // Connects the built app to the relay like a person does: node play.mjs <Kavra>
 import { spawn } from "node:child_process"
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { generateKeyPairSync, sign } from "node:crypto"
+import { createRequire } from "node:module"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { base, end, last, nap, said, say, stage, tell, until } from "./stage.mjs"
@@ -31,6 +33,14 @@ say({ type: "result", subtype: "success", result: [goal, process.env.KAVRA_JOB, 
 `)
   Object.assign(more, { USERPROFILE: home, KAVRA_HOME: home, PATH: join(home, "bin") + ";" + process.env.PATH })
 }
+// Telegram signs who opened the page. Here the test signs, with a key that Kavra only takes from a bot on this computer.
+const seal = generateKeyPairSync("ed25519"), raw = seal.publicKey.export({ type: "spki", format: "der" }).subarray(-32).toString("hex")
+const opened = (id, when = Date.now() / 1000, key = seal.privateKey) => {
+  const fields = { auth_date: String(Math.floor(when)), query_id: "AA", user: JSON.stringify({ id, first_name: "Ann" }) }
+  const text = "123456789:WebAppData\n" + Object.keys(fields).sort().map(name => `${name}=${fields[name]}`).join("\n")
+  return new URLSearchParams({ ...fields, signature: sign(null, Buffer.from(text), key).toString("base64url"), hash: "0".repeat(64) }).toString()
+}
+if (windows) more.KAVRA_SEAL = raw
 const start = (...words) => {
   const app = spawn(program, [...words, "-toured", "YES", "-AppleLanguages", "(en)", "-relay", base], { env: { ...process.env, ...more, KAVRA_RELAY: base }, stdio: ["ignore", "pipe", "ignore"] })
   app.words = ""; app.stdout.on("data", part => app.words += part); return app
@@ -47,7 +57,7 @@ await ask({ text: "Status" }, one => one.method === "sendMessage", "it says how 
 await ask({ text: "My week" }, one => one.method === "sendPhoto" || says("7 days")(one), "it sends the week")
 await ask({ text: "Photo of the screen" }, says("is not allowed for your phone"), "the screen is closed at first")
 await ask({ text: "/job delete everything" }, says("is not allowed for your phone"), "and so are jobs")
-if (windows) await ask({ text: "Live screen" }, says("only on a Mac"), "Windows says what only a Mac has")
+if (windows) await ask({ text: "Live screen" }, says("is not allowed for your phone"), "the live screen too"), await ask({ text: "Selfie" }, says("only on a Mac"), "Windows says what only a Mac has")
 await ask({ text: "/features" }, says("✓ Status"), "it lists what it can do")
 await ask({ data: "~lang:tr" }, says("Türkçe konuşuyorum"), "the bot changes its language"); await nap(1000)
 await ask({ text: "Durum" }, one => /Bugün|Açık, önde|Kilitli/.test(one.body.text ?? ""), "and the computer answers in it"); await ask({ data: "~lang:en" }, says("I speak English"), "and back"); await nap(1000)
@@ -67,5 +77,27 @@ if (windows) {
   writeFileSync(join(project, "keep.txt"), "mine too")
   await ask({ data: pressed("Undo") }, says("back to how it was"), "undo asks first"); await ask({ data: pressed("Yes, undo") }, one => one.method === "editMessageText" && one.body.text.includes("What was there in between"), "it is undone")
   say(readFileSync(join(project, "keep.txt"), "utf8") === "mine" && existsSync(join(home, "Kavra/undone")) && readdirSync(join(home, "Kavra/undone"), { recursive: true }).some(name => name.endsWith("keep.txt")), "and nothing is lost")
+
+  // The live screen, as Telegram's browser would open it.
+  const place = () => said.findLast(one => JSON.stringify(one.body?.reply_markup ?? "").includes("web_app"))?.body.reply_markup.inline_keyboard[0][0].web_app.url
+  await ask({ text: "Live screen" }, says("The live screen is ready"), "the live screen opens"); const link = place(), port = new URL(link).port
+  say(/^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}$/.test(link), "behind an address that nobody can guess"); say((await fetch(`http://127.0.0.1:${port}/`)).status === 404 && (await fetch(link + "x")).status === 404, "and nothing else is there")
+  const talk = hello => new Promise(done => { const line = new WebSocket(link.replace("http", "ws") + "/line"), got = []; line.onopen = () => line.send(JSON.stringify({ hello })); line.onmessage = event => { got.push(event.data); line.close() }; line.onclose = () => done(got.length); setTimeout(() => line.close(), 4000) })
+  const stranger = generateKeyPairSync("ed25519").privateKey
+  say(await talk("") === 0 && await talk(opened(22)) === 0 && await talk(opened(11, Date.now() / 1000 - 4000)) === 0 && await talk(opened(11, undefined, stranger)) === 0, "no name, another person, an old visit and a false signature see nothing")
+  const { chromium } = createRequire(new URL("../windows/check/check.mjs", import.meta.url))("playwright-core")
+  const browser = await chromium.launch({ channel: "msedge" }), page = await browser.newPage({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })
+  page.on("pageerror", trouble => say(false, "page: " + trouble.message))
+  await page.route("https://telegram.org/**", route => route.fulfill({ contentType: "text/javascript", body: `window.Telegram = { WebApp: { initData: ${JSON.stringify(opened(11))}, ready() {}, expand() {}, onEvent() {}, isVersionAtLeast: () => false } }` }))
+  await page.goto(link)
+  const seen = await page.waitForFunction(() => typeof picture !== "undefined" && picture && wide > 0, null, { timeout: 20000 }).then(() => true, () => false)
+  say(seen, "the phone sees the screen"); await nap(1500); mkdirSync("../windows/photos", { recursive: true }); await page.screenshot({ path: "../windows/photos/live-phone.png" })
+  say(await page.evaluate(() => { const dots = pen.getImageData(0, 0, film.width, film.height).data; return new Set(Array.from({ length: 4000 }, (_, at) => { const spot = Math.floor(at * dots.length / 16000) * 4; return dots[spot] + "," + dots[spot + 1] + "," + dots[spot + 2] })).size }) > 20, "and it is a real picture")
+  await page.evaluate(() => { window.count = 0; window.kinds = {}; const old = frame; frame = data => { count++; const kind = new Uint8Array(data)[0]; kinds[kind] = (kinds[kind] ?? 0) + 1; old(data) } })
+  const moved = await page.evaluate(async () => { const spots = []; const old = follow; follow = to => { spots.push(to); old(to) }; for (let at = 0; at < 100; at++) { send({ move: [.2 + at * .006, .3] }); await new Promise(done => setTimeout(done, 50)) } return { spots: spots.length, last: spots.at(-1), count, kinds } })
+  say(moved.spots > 90 && Math.abs(moved.last[0] - .794) < .01 && Math.abs(moved.last[1] - .3) < .01, `the finger moves the mouse to ${moved.last}`)
+  say(moved.count > 30 && moved.kinds[2] > 20, `a film, ${(moved.count / 5).toFixed(0)} pictures a second: ${JSON.stringify(moved.kinds)}`)
+  await ask({ data: pressed("Close it") }, one => one.method === "editMessageText" && one.body.text.includes("is closed"), "it can be closed from the phone")
+  say(await fetch(link).then(() => false, () => true), "and then the way in is gone"); await browser.close()
 }
 app.kill(); await end()

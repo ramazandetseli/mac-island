@@ -4,6 +4,7 @@ pub mod dock;
 pub mod door;
 pub mod jobs;
 pub mod limits;
+pub mod live;
 pub mod logs;
 pub mod market;
 pub mod opencode;
@@ -11,6 +12,7 @@ pub mod release;
 pub mod search;
 pub mod season;
 pub mod store;
+pub mod wire;
 
 use serde::{Deserialize, Serialize};
 

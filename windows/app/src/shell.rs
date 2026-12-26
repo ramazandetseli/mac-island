@@ -529,6 +529,17 @@ pub fn lock_desk() {
     let _ = unsafe { windows::Win32::System::Shutdown::LockWorkStation() };
 }
 
+/// Nobody can see or use the desktop behind the lock screen.
+pub fn locked() -> bool {
+    use windows::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop, SwitchDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_SWITCHDESKTOP};
+    unsafe {
+        let Ok(desktop) = OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_SWITCHDESKTOP) else { return true };
+        let open = SwitchDesktop(desktop).is_ok();
+        let _ = CloseDesktop(desktop);
+        !open
+    }
+}
+
 /// How full the battery is, and whether it is plugged in. Nothing on a computer without one.
 pub fn battery() -> Option<(u8, bool)> {
     let mut power = windows::Win32::System::Power::SYSTEM_POWER_STATUS::default();

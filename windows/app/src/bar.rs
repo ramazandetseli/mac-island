@@ -186,6 +186,8 @@ pub enum Act {
     Clear,
     /// Never offer this version again.
     Skip,
+    /// Closes the live screen.
+    Dark,
     Quit,
 }
 
@@ -477,7 +479,9 @@ impl Bar {
     fn arrange(&mut self) {
         let now = chrono::Local::now().timestamp();
         self.pill.clear();
-        if let Some(notice) = &self.notice {
+        if crate::live::watched() {
+            self.pill.push((String::new(), l("Your phone is watching", "Telefon izliyor").into(), AMBER));
+        } else if let Some(notice) = &self.notice {
             self.pill.push((String::new(), notice.clone(), ICE));
         } else if !self.door.asks.is_empty() && !self.panel_open {
             self.pill.push((String::new(), l("Claude asks", "Claude soruyor").into(), AMBER));
@@ -1114,6 +1118,9 @@ impl Bar {
         let mode = Some(if self.settings.taskbar { (l("Go back to the Windows taskbar", "Windows çubuğuna dön").into(), Act::Mode(false)) } else { (l("Use the Kavra bar", "Kavra barına geç").into(), Act::Mode(true)) });
         if self.stage.small.is_some() || kind == Kind::Island {
             let mut all = vec![Some((l("Search", "Ara").into(), Act::Find)), mode, None];
+            if crate::live::on() {
+                all.insert(0, Some((l("Stop showing my screen to the phone", "Ekranı telefona göstermeyi kes").into(), Act::Dark)));
+            }
             if crate::door::has_claude() {
                 all.push(Some((l("Answer Claude Code from here", "Claude Code'a buradan cevap ver").into(), Act::Flip("door"))));
             }
@@ -1448,6 +1455,7 @@ impl Bar {
                 }
                 self.open_panel(false);
             }
+            Act::Dark => crate::live::dark(),
             Act::Quit => unsafe { PostQuitMessage(0) },
         }
     }

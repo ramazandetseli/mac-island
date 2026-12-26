@@ -92,7 +92,7 @@ pub fn offer(text: &str) -> Value {
     json!({ "inline_keyboard": [[button(l("Give it to Claude as a job", "Claude'a iş olarak ver"), format!("task:{id}"))]] })
 }
 
-fn draft(saved: &Saved, goal: &str) {
+pub fn draft(saved: &Saved, goal: &str) {
     let mut seen = std::collections::HashSet::new();
     let sessions = lock(&KAVRA.facts).snapshot.sessions.clone();
     let places: Vec<PathBuf> = sessions.iter().filter(|work| !work.cwd.is_empty() && seen.insert(work.cwd.to_lowercase())).map(|work| PathBuf::from(&work.cwd)).filter(|path| path.is_dir()).take(8).collect();

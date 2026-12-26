@@ -2,9 +2,10 @@ import Foundation
 
 enum Page {
     static func html(mark: String) -> String {
-        source.replacingOccurrences(of: "MARK", with: mark).replacingOccurrences(of: "TONGUE", with: Tongue.phoneTurkish ? "tr" : "en")
+        source.replacingOccurrences(of: "MARK", with: mark).replacingOccurrences(of: "TONGUE", with: Tongue.phoneTurkish ? "tr" : "en").replacingOccurrences(of: "SYSTEM", with: "mac")
     }
 
+    /// Kavra for Windows takes the same page out of this file, so it has to stay between these quotes.
     private static let source = #"""
 <!doctype html>
 <html lang="en">
@@ -70,20 +71,23 @@ textarea { width: 100%; font: inherit; color: inherit; background: #242a33; bord
     <button id="board"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg></button>
     <button id="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button id="jobs"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7M17 15l2 2 3-4"/></svg></button>
+    <button id="screen" hidden><svg viewBox="0 0 24 24"><rect x="2" y="5" width="12" height="9" rx="1.5"/><path d="M17 8h3.500a1.500 1.500 0 0 1 1.500 1.500v8a1.500 1.500 0 0 1-1.500 1.500h-9a1.500 1.500 0 0 1-1.500-1.500V17"/></svg></button>
     <button id="turn"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="11" height="13" rx="2"/><path d="M10 4h6a4 4 0 0 1 4 4v4M17 9l3 3 3-3"/></svg></button>
   </div>
 </div>
 <script src="https://telegram.org/js/telegram-web-app.js" nonce="MARK"></script>
 <script nonce="MARK">
 const $ = id => document.getElementById(id), app = window.Telegram?.WebApp, all = $("all"), stage = $("stage"), film = $("film"), pen = film.getContext("2d")
-const turkish = "TONGUE" === "tr", L = (en, tr) => turkish ? tr : en
+const turkish = "TONGUE" === "tr", pc = "SYSTEM" === "windows", L = (en, tr) => turkish ? tr : en
+// Other words for Windows
+const W = (mac, windows) => pc ? windows : mac
 document.documentElement.lang = turkish ? "tr" : "en"
 const names = {
-  mode: L("Trackpad mode", "Trackpad modu"), left: L("Window on the left", "Soldaki pencere"), right: L("Window on the right", "Sağdaki pencere"), up: L("All windows", "Tüm pencereler"),
-  mic: L("Speak", "Sesle yaz"), board: L("Keyboard", "Klavye"), jobs: L("Jobs", "İşler"), turn: L("Turn the picture", "Görüntüyü yan çevir"), text: L("Text to type on the Mac", "Mac'e yazılacak metin"), goal: L("Job for Claude", "Claude'a iş")
+  mode: L("Trackpad mode", "Trackpad modu"), left: W(L("Window on the left", "Soldaki pencere"), L("Window before", "Önceki pencere")), right: W(L("Window on the right", "Sağdaki pencere"), L("Next window", "Sonraki pencere")), screen: L("Next screen", "Diğer ekran"), up: L("All windows", "Tüm pencereler"),
+  mic: L("Speak", "Sesle yaz"), board: L("Keyboard", "Klavye"), jobs: L("Jobs", "İşler"), turn: L("Turn the picture", "Görüntüyü yan çevir"), text: W(L("Text to type on the Mac", "Mac'e yazılacak metin"), L("Text to type on the computer", "Bilgisayara yazılacak metin")), goal: L("Job for Claude", "Claude'a iş")
 }
 for (const id in names) $(id).setAttribute("aria-label", names[id])
-$("text").placeholder = L("Tap a text box on the Mac, then write here", "Mac'te bir yazı kutusuna dokun, sonra buraya yaz")
+$("text").placeholder = W(L("Tap a text box on the Mac, then write here", "Mac'te bir yazı kutusuna dokun, sonra buraya yaz"), L("Tap a text box on the screen, then write here", "Ekranda bir yazı kutusuna dokun, sonra buraya yaz"))
 $("goal").placeholder = L("What should Claude do?", "Claude ne yapsın?")
 $("put").textContent = L("Type", "Yaz"); $("send").textContent = L("Type and send", "Yaz ve gönder"); $("give").textContent = L("Start the job", "İşi başlat")
 const say = text => { $("say").textContent = text; $("say").hidden = !text }
@@ -150,7 +154,7 @@ function frame(data) {
 
 function join() {
   if (over || document.hidden) return
-  say(L("Connecting to the Mac…", "Mac'e bağlanıyorum…"))
+  say(W(L("Connecting to the Mac…", "Mac'e bağlanıyorum…"), L("Connecting to the computer…", "Bilgisayara bağlanıyorum…")))
   const mine = line = new WebSocket(location.origin.replace("http", "ws") + location.pathname.replace(/\/$/, "") + "/line")
   let met = false
   line.binaryType = "arraybuffer"
@@ -161,10 +165,11 @@ function join() {
     const news = JSON.parse(e.data)
     if (news.ready) {
       met = true; lost = 0; info = news.ready; wide = 0
-      say(info.locked ? L("The Mac is locked. I cannot show or use its screen until it is unlocked there.", "Mac kilitli. Kilidi oradan açılana kadar ekranını gösteremem.") : L("Waiting for the picture…", "Görüntü bekleniyor…"))
+      say(info.locked ? W(L("The Mac is locked. I cannot show or use its screen until it is unlocked there.", "Mac kilitli. Kilidi oradan açılana kadar ekranını gösteremem."), L("The computer is locked. I cannot show or use its screen until it is unlocked there.", "Bilgisayar kilitli. Kilidi oradan açılana kadar ekranını gösteremem.")) : L("Waiting for the picture…", "Görüntü bekleniyor…"))
+      $("jobs").hidden = $("mic").hidden = pc; $("screen").hidden = !(info.screens > 1)
       if (!info.hands) tell(L("You can only watch. On the Mac, allow Kavra under Privacy, Accessibility.", "Şimdilik sadece izleyebilirsin. Mac'te Gizlilik, Erişilebilirlik bölümünden Kavra'ya izin ver."))
     }
-    if (news.blind) say(L("I cannot see the screen. On the Mac, allow Kavra under Privacy, Screen Recording, then open this again.", "Ekranı göremiyorum. Mac'te Gizlilik, Ekran Kaydı bölümünden Kavra'ya izin ver, sonra burayı yeniden aç."))
+    if (news.blind) say(W(L("I cannot see the screen. On the Mac, allow Kavra under Privacy, Screen Recording, then open this again.", "Ekranı göremiyorum. Mac'te Gizlilik, Ekran Kaydı bölümünden Kavra'ya izin ver, sonra burayı yeniden aç."), L("I cannot see the screen. The computer may be locked, or Windows is asking for permission there.", "Ekranı göremiyorum. Bilgisayar kilitli olabilir ya da Windows orada izin soruyor olabilir.")))
     if (news.taken) { over = true; line = null; mine.close(); picture?.close?.(); picture = null; paint(); return say(L("The screen is open on another page now.", "Ekran şimdi başka bir sayfada açık.")) }
     if (news.at) follow(news.at)
     if (news.card) card(news.card)
@@ -303,6 +308,7 @@ document.addEventListener("gesturestart", e => e.preventDefault())
 $("mode").onclick = () => { mouse = !mouse; $("mode").setAttribute("aria-pressed", mouse); tell(mouse ? L("Trackpad: slide to move the pointer, tap to click there, two fingers to scroll.", "Trackpad: parmağını kaydır, imleç gitsin; dokununca oraya tıklar. İki parmak sayfayı kaydırır.") : L("Touch: tap where you want to click, slide to scroll.", "Dokunma: tıklamak istediğin yere dokun, kaydırınca sayfa kayar.")) }
 $("mode").setAttribute("aria-pressed", false)
 for (const way of ["left", "right", "up"]) $(way).onclick = () => swipe(way)
+$("screen").onclick = () => { zoom = 1; send({ screen: true }) }
 $("turn").onclick = () => { turned = !turned; zoom = 1; size() }
 function open(id) {
   for (const one of ["write", "work"]) $(one).hidden = one !== id || !$(one).hidden
@@ -313,10 +319,10 @@ function open(id) {
 $("board").onclick = () => { open("write"); if (!$("write").hidden) $("text").focus() }
 $("jobs").onclick = () => open("work")
 
-const mods = new Set(), sticky = { "⌘": "cmd", "⌃": "ctrl", "⌥": "alt", "⇧": "shift" }
+const mods = new Set(), sticky = pc ? { Ctrl: "ctrl", Win: "win", Alt: "alt", Shift: "shift" } : { "⌘": "cmd", "⌃": "ctrl", "⌥": "alt", "⇧": "shift" }, main = pc ? "ctrl" : "cmd"
 const plain = { esc: "escape", tab: "tab", "⌫": "delete", "⏎": "return", "←": "left", "↑": "up", "↓": "down", "→": "right" }
 const press = key => { send({ key: [...mods, key].join("+") }); mods.clear(); document.querySelectorAll("#keys [data-mod]").forEach(b => b.setAttribute("aria-pressed", false)) }
-const quick = { [L("Copy", "Kopyala")]: "cmd+c", [L("Paste", "Yapıştır")]: "cmd+v", [L("Undo", "Geri al")]: "cmd+z" }
+const quick = { [L("Copy", "Kopyala")]: main + "+c", [L("Paste", "Yapıştır")]: main + "+v", [L("Undo", "Geri al")]: main + "+z" }
 function key(title, act, mod) {
   const b = document.createElement("button")
   b.textContent = title

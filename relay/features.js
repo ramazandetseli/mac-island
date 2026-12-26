@@ -12,7 +12,7 @@ const speech = ["Allow Kavra under Privacy, Speech Recognition on the computer."
 
 /// menu: it has a button under the chat. because: why other systems do not have it. permission: what to allow when that is all that is missing.
 export const features = [
-  { id: "live_screen_view", name: ["Live screen", "Canlı ekran"], menu: true, on: mac, permission: recording },
+  { id: "live_screen_view", name: ["Live screen", "Canlı ekran"], menu: true, on: everywhere, permission: recording },
   { id: "selfie", name: ["Selfie", "Selfie"], menu: true, on: mac, permission: camera },
   { id: "screenshot", name: ["Photo of the screen", "Ekran fotoğrafı"], menu: true, on: everywhere, permission: recording },
   { id: "system_monitoring", name: ["Status", "Durum"], menu: true, on: everywhere },
@@ -21,7 +21,7 @@ export const features = [
   { id: "file_management", name: ["Shelf", "Raf"], menu: true, on: everywhere },
   { id: "music_control", name: ["Music", "Müzik"], menu: true, on: everywhere },
   { id: "lock_computer", name: ["Lock", "Kilitle"], menu: true, on: everywhere },
-  { id: "remote_control", name: ["Control the live screen", "Canlı ekranı yönetme"], on: mac, permission: access },
+  { id: "remote_control", name: ["Control the live screen", "Canlı ekranı yönetme"], on: everywhere, permission: access },
   { id: "screen_jobs", name: ["Claude uses the screen", "Claude ekranı kullanır"], on: mac, permission: access },
   { id: "voice_message", name: ["Voice messages", "Sesli mesaj"], on: mac, permission: speech },
   { id: "clipboard", name: ["Text to the clipboard", "Panoya yazı"], on: everywhere },

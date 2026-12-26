@@ -24,7 +24,7 @@ pub struct Offer {
 }
 
 /// Windows brings this program along since 2018.
-fn curl(words: &[&str]) -> Command {
+pub fn curl(words: &[&str]) -> Command {
     let mut command = Command::new("curl.exe");
     command.args(["--silent", "--fail", "--location", "--user-agent", "Kavra"]).args(words).stdin(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000);
     command
@@ -132,7 +132,7 @@ fn install(release: &Release) -> Result<(), String> {
     Ok(())
 }
 
-fn digest(file: &Path) -> Option<String> {
+pub fn digest(file: &Path) -> Option<String> {
     let data = std::fs::read(file).ok()?;
     let mut out = [0u8; 32];
     unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, &data, &mut out) }.ok().ok()?;

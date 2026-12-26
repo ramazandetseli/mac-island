@@ -1,7 +1,7 @@
 //! The phone: Kavra's shared Telegram bot. This computer has a secret of its own at the bot's server, so it only hears and answers its own person.
 use crate::config::{folder, home, note, Settings};
 use crate::words::{self, l};
-use crate::{city, jobs, lock, media, shell, watch, wire, Facts, KAVRA};
+use crate::{city, jobs, live, lock, media, shell, watch, wire, Facts, KAVRA};
 use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine};
 use kavra_core::clean;
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,7 @@ pub struct Saved {
     pub relay: String,
     pub secret: String,
     pub bot: String,
+    pub bot_id: i64,
     pub chat: i64,
     pub person: String,
     /// The phone may also give jobs and see the screen, not only the numbers.
@@ -97,6 +98,7 @@ pub fn invite() -> Option<String> {
     let told = saved.post("/pair", &json!({ "name": desk() }))?;
     let link = told["link"].as_str().filter(|link| link.starts_with("https://t.me/"))?.to_string();
     saved.bot = told["bot"].as_str()?.into();
+    saved.bot_id = told["id"].as_i64().unwrap_or(0);
     saved.keep();
     Some(link)
 }
@@ -134,8 +136,8 @@ fn features(saved: &Saved) -> Value {
     let allowed = |ready: &'static str| if saved.full { ready } else { "off" };
     let switched = |on: bool| if on { "on" } else { "switched_off" };
     json!({
-        "live_screen_view": "unsupported",
-        "remote_control": "unsupported",
+        "live_screen_view": allowed("on"),
+        "remote_control": allowed("on"),
         "screen_jobs": "unsupported",
         "selfie": "unsupported",
         "voice_message": "unsupported",
@@ -190,6 +192,7 @@ pub fn reload() {
     let old = std::mem::replace(&mut *lock(&SAVED), new.clone());
     if !new.as_ref().is_some_and(|new| new.full) {
         std::thread::spawn(jobs::stop_all);
+        live::dark();
     }
     if old.map(|old| old.secret) != new.map(|new| new.secret) {
         wire::cut();
@@ -253,6 +256,12 @@ fn take(news: &Value) {
     }
     *lock(&TOLD) = None;
     let Some(mut saved) = lock(&SAVED).clone() else { return };
+    // An older Kavra did not keep the number of the bot, and the live screen needs it.
+    if let Some(id) = about["bot"].as_i64().filter(|id| *id != saved.bot_id) {
+        saved.bot_id = id;
+        saved.keep();
+        *lock(&SAVED) = Some(saved.clone());
+    }
     if saved.chat != 0 {
         tell_state(&saved);
         return;
@@ -308,7 +317,7 @@ fn update(update: &Value, feature: Option<&str>) {
         saved.post("/call/answerCallbackQuery", &json!({ "callback_query_id": query["id"] }));
         let data = query["data"].as_str().unwrap_or("");
         if !data.starts_with("song:") && !data.starts_with("vol:") {
-            if !saved.full && !data.starts_with("drop") && !data.starts_with("stop") && !data.starts_with("no:") {
+            if !saved.full && !data.starts_with("drop") && !data.starts_with("stop") && !data.starts_with("no:") && data != "dark" {
                 return closed(&saved);
             }
             // Some of it takes time, and the line has to go on listening.
@@ -317,6 +326,8 @@ fn update(update: &Value, feature: Option<&str>) {
                 words::to_phone();
                 match data.strip_prefix("file:") {
                     Some(key) => send_shelf(&saved, key),
+                    None if data == "tool" => live::fetch(&saved, message),
+                    None if data == "dark" => live::dark(),
                     None => drop(jobs::press(&saved, &data, message)),
                 }
             });
@@ -342,6 +353,16 @@ fn update(update: &Value, feature: Option<&str>) {
         return welcome(&saved);
     }
     const ORDER: [&str; 6] = ["process_management", "system_monitoring", "weekly_report", "screenshot", "music_control", "lock_computer"];
+    if feature == Some("live_screen_view") || (feature.is_none() && ["Live screen", "Canlı ekran"].contains(&text)) {
+        if !saved.full {
+            return closed(&saved);
+        }
+        std::thread::spawn(move || {
+            words::to_phone();
+            live::open(&saved);
+        });
+        return;
+    }
     if feature == Some("file_management") {
         return if saved.full { show_shelf(&saved) } else { closed(&saved) };
     }

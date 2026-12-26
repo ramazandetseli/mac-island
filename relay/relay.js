@@ -19,6 +19,7 @@ const clean = (text, size) => String(text ?? "").replace(/[\p{C}\s]+/gu, " ").tr
 
 /// The computer's secret never leaves it except to here. Its address is made from the secret, so nobody can guess it or turn it back.
 const address = async secret => (await hash("kavra computer " + secret)).slice(0, 24)
+const botNumber = env => Number(env.BOT_KEY.split(":")[0])
 const hookWord = env => hash("kavra hook " + env.BOT_KEY)
 
 async function telegram(env, method, body) {
@@ -67,7 +68,7 @@ export class Computer extends DurableObject {
     if (!slot) return { full: true }
     await this.ctx.storage.put("owner", { chat, slot, name: invite.name, person })
     await this.ctx.storage.deleteAlarm()
-    this.pass({ paired: { chat, person, language: await owner.speaks(language) } })
+    this.pass({ paired: { chat, person, language: await owner.speaks(language), bot: botNumber(this.env) } })
     return { name: invite.name }
   }
 
@@ -103,7 +104,7 @@ export class Computer extends DurableObject {
     this.ctx.acceptWebSocket(ours)
     const owner = await this.owner()
     const language = owner && await this.env.PERSON.get(this.env.PERSON.idFromName(String(owner.chat))).speaks()
-    ours.send(JSON.stringify({ hello: owner ? { chat: owner.chat, person: owner.person, language } : null }))
+    ours.send(JSON.stringify({ hello: owner ? { chat: owner.chat, person: owner.person, language, bot: botNumber(this.env) } : null }))
     return new Response(null, { status: 101, webSocket: theirs })
   }
 

@@ -8,8 +8,10 @@ mod city;
 mod config;
 mod door;
 mod files;
+mod film;
 mod jobs;
 mod launch;
+mod live;
 mod media;
 mod page;
 mod paint;
@@ -17,6 +19,8 @@ mod panel;
 mod phone;
 mod shell;
 mod taskbar;
+mod touch;
+mod tunnel;
 mod tray;
 mod update;
 mod watch;
@@ -197,6 +201,7 @@ fn main() {
         note(&format!("the bar: {trouble}"));
     }
     jobs::stop_all();
+    live::close("");
     taskbar::reserve(HWND(KAVRA.bar.load(Relaxed) as *mut _), None);
     taskbar::restore();
 }
