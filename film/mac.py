@@ -12,7 +12,7 @@ ago = lambda seconds: (datetime.now(timezone.utc) - timedelta(seconds=seconds)).
 row = lambda kind, seconds, message, cwd=shop, id="a": json.dumps({"type": kind, "timestamp": ago(seconds), "sessionId": id, "cwd": str(cwd), "requestId": f"{id}{seconds}", "message": message}) + "\n"
 answer = lambda seconds, tokens, cwd=shop, id="a": row("assistant", seconds, {"id": f"m{id}{seconds}", "stop_reason": "end_turn", "content": [], "usage": {"input_tokens": tokens, "output_tokens": tokens // 9}}, cwd, id)
 works = [(say("Add a discount code box to the cart", "Sepete indirim kodu kutusu ekle"), shop, 900), (say("Make the menu fit on a phone", "Menüyü telefona sığdır"), blog, 9000), (say("Find the bug on the login page", "Giriş sayfasındaki hatayı bul"), shop, 80000)]
-for at, tokens in enumerate([300, 700, 250, 900, 650, 1100]): (projects / f"o{at}.jsonl").write_text(row("user", (6 - at) * 86400, {"content": "x"}, id=f"o{at}") + answer((6 - at) * 86400 - 9, tokens * 1000, id=f"o{at}"))
+for at, tokens in enumerate([300, 700, 250, 900, 650, 1100]): (projects / f"o{at}.jsonl").write_text(row("user", (6 - at) * 86400, {"content": "x"}, id=f"o{at}").replace('"x"', '""') + answer((6 - at) * 86400 - 9, tokens * 1000, id=f"o{at}"))
 for at, (text, cwd, seconds) in enumerate(works): (projects / f"w{at}.jsonl").write_text(row("user", seconds, {"content": text}, cwd, f"w{at}") + answer(seconds - 60, 420000 - at * 100000, cwd, f"w{at}"))
 tools = home / "film-bin"; tools.mkdir(exist_ok=True); claude = tools / "claude"
 claude.write_text("#!/bin/sh\necho 'Current session: 36% used, resets 11pm (UTC)'\necho 'Current week (all models): 23% used, resets 11pm (UTC)'\n"); claude.chmod(0o755)
@@ -31,7 +31,13 @@ function run(words) {
 glide = lambda x, y, time=700, press=0: subprocess.run(["osascript", "-l", "JavaScript", str(mouse), *map(str, [int(x), int(y), time, press])], check=False)
 wall = pathlib.Path("wall.png").resolve(); subprocess.run(["osascript", "-e", f'tell application "System Events" to tell every desktop to set picture to "{wall}"'], check=False)
 subprocess.run(["defaults", "write", "com.apple.dock", "autohide", "-bool", "true"]); subprocess.run(["killall", "Dock"]); time.sleep(3)
-words = ["-door", "YES", "-toured", "YES", "-snow", "NO", "-season", "NO", "-updates", "NO", "-language", language, "-AppleLanguages", f"({language})"]
+for key in ["season", "updates", "counted"]: subprocess.run(["defaults", "write", "com.ramazan.kavra", key, "-bool", "false"])
+print(subprocess.run("brew install displayplacer >/dev/null 2>&1; displayplacer list | head -60", shell=True, capture_output=True, text=True).stdout)
+for mode in ["1440x900", "1470x956", "1280x800", "1680x1050", "1280x720"]:
+    done = subprocess.run(f"id=$(displayplacer list | awk '/Persistent screen id/{{print $4; exit}}'); displayplacer \"id:$id res:{mode} scaling:on\" || displayplacer \"id:$id res:{mode} scaling:off\"", shell=True, capture_output=True, text=True); print(mode, done.returncode, done.stdout[-200:], done.stderr[-200:])
+    if done.returncode == 0: break
+time.sleep(4)
+words = ["-door", "YES", "-toured", "YES", "-language", language, "-AppleLanguages", f"({language})"]
 app = subprocess.Popen([program, *words]); time.sleep(25)
 size = subprocess.run(["osascript", "-e", 'tell application "Finder" to get bounds of window of desktop'], capture_output=True, text=True).stdout.strip(); print("screen", size)
 wide = int(size.split(",")[2]) if "," in size else 1024

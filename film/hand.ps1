@@ -28,6 +28,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     'type' { foreach ($letter in $part[1].ToCharArray()) { [Windows.Forms.SendKeys]::SendWait([string]$letter); Start-Sleep -Milliseconds 110 } }
     'keys' { [Windows.Forms.SendKeys]::SendWait($part[1]) }
     'wall' { [void][Hand]::SystemParametersInfo(20, 0, $part[1], 3) }
+    'open' { (New-Object -ComObject Shell.Application).UndoMinimizeALL() }
     'clear' { (New-Object -ComObject Shell.Application).MinimizeAll() }
     'size' { $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds; [Console]::Out.WriteLine("$($size.Width) $($size.Height)"); continue }
   }

@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Kavra as people get it
         run: |
-          gh release download v0.28.0 -p Kavra-windows.exe && ./Kavra-windows.exe //S; sleep 12; ls "$LOCALAPPDATA/Kavra"
+          gh release download v0.28.1 -p Kavra-windows.exe && ./Kavra-windows.exe //S; sleep 12; ls "$LOCALAPPDATA/Kavra"
           choco install ffmpeg -y --no-progress > /dev/null; (cd ../relay && npm ci --no-audit --no-fund); (cd ../windows/check && npm install --no-save --no-package-lock playwright-core@1.66.1)
       - name: A speaker
         shell: pwsh
@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          gh release download v0.28.0 -p Kavra-mac.dmg; hdiutil attach -nobrowse Kavra-mac.dmg; cp -R /Volumes/Kavra/Kavra.app /tmp/; xattr -dr com.apple.quarantine /tmp/Kavra.app || true
+          gh release download v0.28.1 -p Kavra-mac.dmg; hdiutil attach -nobrowse Kavra-mac.dmg; cp -R /Volumes/Kavra/Kavra.app /tmp/; xattr -dr com.apple.quarantine /tmp/Kavra.app || true
           which ffmpeg || brew install ffmpeg
           for one in tr en; do python3 mac.py /tmp/Kavra.app/Contents/MacOS/Kavra out $one 2>&1 | tee -a out-$one.txt; sleep 3; done; cp out-*.txt out/
       - uses: actions/upload-artifact@v4

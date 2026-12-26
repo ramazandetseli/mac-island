@@ -17,7 +17,8 @@ const ago = time => new Date(Date.now() - time * 1000).toISOString()
 const line = (type, time, message, cwd = shop, id = "a") => JSON.stringify({ type, timestamp: ago(time), sessionId: id, cwd, requestId: id + time, message }) + "\n"
 const answer = (time, tokens, cwd, id) => line("assistant", time, { id: "m" + id + time, stop_reason: "end_turn", content: [], usage: { input_tokens: tokens, output_tokens: Math.round(tokens / 9) } }, cwd, id)
 const works = [[say("Add a discount code box to the cart", "Sepete indirim kodu kutusu ekle"), shop, 900], [say("Make the menu fit on a phone", "Menüyü telefona sığdır"), join(home, "blog"), 9000], [say("Find the bug on the login page", "Giriş sayfasındaki hatayı bul"), shop, 80000]]
-writeFileSync(join(home, ".claude/projects/shop/a.jsonl"), [6, 5, 4, 3, 2, 1].map((day, at) => line("user", day * 86400, { content: "x" }, shop, "o" + at) + answer(day * 86400 - 9, [300, 700, 250, 900, 650, 1100][at] * 1000, shop, "o" + at)).join("") + works.map(([text, cwd, time], at) => line("user", time, { content: text }, cwd, "w" + at) + answer(time - 60, 420000 - at * 100000, cwd, "w" + at)).join(""))
+const past = [6, 5, 4, 3, 2, 1].map((day, at) => line("user", day * 86400, { content: "x" }, shop, "past") + answer(day * 86400 - 9, [300, 700, 250, 900, 650, 1100][at] * 1000, shop, "past")).join("")
+works.forEach(([text, cwd, time], at) => writeFileSync(join(home, `.claude/projects/shop/w${at}.jsonl`), (at === 2 ? past : "") + line("user", time, { content: text }, cwd, "w" + at) + answer(time - 60, 420000 - at * 100000, cwd, "w" + at)))
 writeFileSync(join(home, "bin/claude.cmd"), "@echo Current session: 36%% used, resets 11pm (UTC)\r\n@echo Current week (all models): 23%% used, resets 11pm (UTC)\r\n")
 writeFileSync(join(home, ".claude/settings.json"), "{}")
 writeFileSync(join(home, "Kavra/settings.json"), JSON.stringify({ language, welcome: false, taskbar: true, tour: 0, edition: 3, season: false, door: true, updates: false, market: false }))
@@ -39,7 +40,7 @@ const reach = async (find, time = 700) => { await glide(find(), time); await nap
 await fetch(base)
 console.log(spawnSync("powershell", ["-NoProfile", "-Command", "Set-DisplayResolution -Width 1280 -Height 800 -Force"], { encoding: "utf8" }).stderr?.slice(0, 200))
 await nap(2500); const [wide, high] = (await hand("size")).split(" ").map(Number); console.log("screen", wide, high)
-await hand("wall", resolve("wall.png")); await hand("clear"); await nap(1500)
+spawnSync("powershell", ["-NoProfile", "-Command", "Get-ChildItem \"$env:PUBLIC/Desktop\",\"$env:USERPROFILE/Desktop\" -Filter *.lnk | Remove-Item -Force; Get-ChildItem \"$env:ProgramData/Microsoft/Windows/Start Menu/Programs\",\"$env:APPDATA/Microsoft/Windows/Start Menu/Programs\" -Recurse -Include Python*,IDLE*,R*,Blend*,*Private*,*MozillaMaint* | Remove-Item -Force -Recurse"]); await hand("wall", resolve("wall.png")); await hand("clear"); await nap(1500)
 const notes = spawn("notepad.exe", { detached: true, stdio: "ignore" }); notes.unref(); await nap(2500); await hand("clear"); await nap(800)
 const kavra = spawn(program, { env, stdio: "ignore" }); await is(now => now.pill?.join().includes("64"), "the limit", 60000); await nap(4000); await hand("glide", wide * .5, high * .45, 200); await nap(1200)
 
@@ -56,6 +57,7 @@ await scene("bar", async () => {
 await scene("search", async () => {
   await hand("key", 0x5B); await is(now => now.find, "the search"); await nap(1100); await hand("type", say("note", "not")); await nap(1300); await hand("keys", "{BACKSPACE 9}"); await nap(300); await hand("type", "1250*18"); await nap(1400); await hand("keys", "{ESC}"); await nap(200); await hand("keys", "{ESC}")
 })
+await hand("clear"); await nap(1500)
 const near = by => { const { at: [x, y], wide } = item("tray"); return [x - wide / 2 + by, y] }
 await scene("quick", async () => {
   if (state().tray[1] !== null) {
@@ -82,7 +84,8 @@ const link = said.findLast(one => JSON.stringify(one.body?.reply_markup ?? "").i
 if (link) {
   const opened = () => { const fields = { auth_date: String(Math.floor(Date.now() / 1000)), query_id: "AA", user: JSON.stringify({ id: 11, first_name: "Ann" }) }, text = "123456789:WebAppData\n" + Object.keys(fields).sort().map(name => `${name}=${fields[name]}`).join("\n"); return new URLSearchParams({ ...fields, signature: sign(null, Buffer.from(text), seal.privateKey).toString("base64url"), hash: "0".repeat(64) }).toString() }
   const { chromium } = createRequire(new URL("../windows/check/check.mjs", import.meta.url))("playwright-core")
-  const browser = await chromium.launch({ channel: "msedge" }), page = await browser.newPage({ viewport: { width: 420, height: 800 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })
+  hand("open"); await nap(1500)
+  const browser = await chromium.launch({ channel: "msedge" }), page = await browser.newPage({ viewport: { width: 400, height: 660 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true })
   await page.route("https://telegram.org/**", route => route.fulfill({ contentType: "text/javascript", body: `window.Telegram = { WebApp: { initData: ${JSON.stringify(opened())}, ready() {}, expand() {}, onEvent() {}, isVersionAtLeast: () => false } }` }))
   await page.goto(link); const seen = await page.waitForFunction(() => typeof picture !== "undefined" && picture && wide > 0, null, { timeout: 25000 }).then(() => true, () => false); console.log("live", seen); await nap(1500)
   const shots = join(out, "live-" + language); mkdirSync(shots, { recursive: true }); let count = 0, on = true
@@ -90,7 +93,9 @@ if (link) {
   const place = (x, y) => page.evaluate(([x, y]) => { const box = film.getBoundingClientRect(), wideNow = box.width, highNow = box.width * high / wide; return [box.left + x * wideNow, box.top + (box.height - highNow) / 2 + y * highNow] }, [x, y])
   try {
     await nap(1200); const island = item("island").at; let at = await place(island[0] / wide, island[1] / high); console.log("tap", at); await page.touchscreen.tap(...at); await nap(2600)
-    at = await place(.5, .25); await page.touchscreen.tap(...at); await nap(1200); await page.locator("#board").click(); await nap(1500); await page.locator("#text").fill(say("Good night, computer", "İyi geceler bilgisayar")); await nap(1600)
+    at = await place(.5, .25); await page.touchscreen.tap(...at); await nap(1000); await page.locator("#board").click(); await nap(1200)
+    for (const letter of say("Written from my phone", "Telefonumdan yazdım")) { await page.locator("#text").press(letter === " " ? "Space" : letter).catch(() => {}); await nap(30) }
+    await nap(500); await page.getByText(say("Type", "Yaz"), { exact: true }).click(); await nap(2600)
   } catch (trouble) { console.log("::warning::live: " + trouble.stack) }
   on = false; await shooting; await browser.close()
 }
