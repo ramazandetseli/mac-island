@@ -257,7 +257,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
             let rows = CGFloat(max(1, (quotes.count + 3) / 4))
             let prices: CGFloat = marketOn ? rows * 40 + 30 : 0
             let rest: CGFloat = (showsSong == nil ? 0 : 50) + (shelf.isEmpty ? 0 : 68)
-            return CGSize(width: 610, height: notch.height + 34 + rowsOfWork + prices + rest + (ready == nil ? 0 : ReadyView.height + 14))
+            return CGSize(width: 610, height: notch.height + 34 + rowsOfWork + prices + rest + (fresher == nil ? 0 : ReadyView.height + 14))
         case .hole: return CGSize(width: canShelve && choices.isEmpty ? 580 : 460, height: notch.height + (choices.count > 3 ? 214 : 200))
         case .train: return CGSize(width: 440, height: notch.height + 216)
         case .phone: return CGSize(width: 460, height: notch.height + 236)

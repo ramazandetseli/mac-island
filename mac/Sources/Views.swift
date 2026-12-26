@@ -254,7 +254,7 @@ struct HomeView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            if let release = store.ready { ReadyView(store: store, version: release.version) }
+            if let release = store.fresher { ReadyView(store: store, version: release.version) }
             HStack(alignment: .top, spacing: 28) {
                 resume.frame(maxWidth: .infinity, alignment: .leading)
                 TokenView(snapshot: store.snapshot, plan: store.planText, lefts: store.lefts, share: store.shareReport, settings: store.showSettings, spent: store.spent).frame(width: 244)

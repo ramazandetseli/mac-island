@@ -267,7 +267,7 @@ extension Store {
     }
 
     /// A newer version, for as long as it is not installed. The notch says so at the top when it opens.
-    var ready: Release? {
+    var fresher: Release? {
         release.flatMap { $0.newer(than: Updater.version) && updatesOn && UserDefaults.standard.string(forKey: Self.skipped) != $0.version ? $0 : nil }
     }
 
