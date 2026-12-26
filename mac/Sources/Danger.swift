@@ -49,15 +49,15 @@ enum Danger: String {
         add(.outside, outside + system.groups(2, in: plain))
 
         let links = link.groups(2, in: plain).filter { near.groups(0, in: $0).isEmpty }
-        var found = net.flatMap { $0.groups(2, in: plain) }
+        var found = nets.flatMap { $0.groups(2, in: plain) }
         if links.isEmpty, near.groups(0, in: plain).isEmpty { found += fetch.groups(2, in: plain) }
         add(.net, found + links)
-        add(.hidden, hidden.groups(2, in: plain))
+        add(.hidden, hides.groups(2, in: plain))
         return all
     }
 
     private static let flags = "(\\s+-\\S+)*\\s+"
-    private static let net = [
+    private static let nets = [
         "(^|[^\\w.-])((ssh|scp|sftp|ftp|telnet|nc|ncat|netcat|socat|npx|bunx|uvx|bitsadmin|start-bitstransfer)(\\.exe|\\.cmd)?)(\\s|$)",
         "(^|[^\\w.-])(git(\\s+-c\\s+\\S+|\\s+-\\S+)*\\s+(push|pull|fetch|clone|ls-remote|submodule))\\b",
         "(^|[^\\w.-])((npm|pnpm|yarn|bun)(\\.cmd)?" + flags + "(i|install|add|ci|publish|update|upgrade|exec|x|dlx|create|login))(\\s|$)",
@@ -83,7 +83,7 @@ enum Danger: String {
         "(^|[;|&(]\\s*)env\\s*($|[|>;&])",
     ].map(Rule.init)
     private static let env = Rule("(^|[^\\w])(\\.env(rc)?((\\.[\\w-]+)*))($|[^\\w])")
-    private static let hidden = Rule("(^|[^\\w.-])(-e(nc|ncodedcommand)?\\s+[a-z0-9+/=]{20,}|base64\\s+(-d|-D|--decode)|frombase64string|xxd\\s+-r|eval|iex|invoke-expression)(\\s|$|\\W)")
+    private static let hides = Rule("(^|[^\\w.-])(-e(nc|ncodedcommand)?\\s+[a-z0-9+/=]{20,}|base64\\s+(-d|-D|--decode)|frombase64string|xxd\\s+-r|eval|iex|invoke-expression)(\\s|$|\\W)")
     private static let system = Rule("(^|[^\\w.-])((hkcu|hklm|hkey_\\w+)[:\\\\/]|reg(\\.exe)?\\s+(add|import)|setx|schtasks|crontab|set-executionpolicy|new-service|register-scheduledtask|sc(\\.exe)?\\s+(create|config)|defaults\\s+write|systemsetup|csrutil|netsh)")
 
     private struct Rule {
