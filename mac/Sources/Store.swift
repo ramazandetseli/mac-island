@@ -955,7 +955,6 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         let target = shown[index].target
         let files = offered
         let spare = folder.appendingPathComponent("converted")
-        let name = first.deletingPathExtension().lastPathComponent
         converting = true
         stage = L("Working…", "Hazırlıyorum…")
         outcome = nil
@@ -1005,6 +1004,38 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         if mode == .home { resize(size) }
         refreshMarket()
     }
+
+    private func refreshMarket() {
+        guard marketOn, mode == .home else { return }
+        if let quoted, Date().timeIntervalSince(quoted) < 60 { return }
+        assets = Market.load(from: marketFile, turkish: turkish)
+        quoted = Date()
+        Market.fetch(assets) { found in
+            self.quoteFailed = found.isEmpty
+            if !found.isEmpty { self.quotes = found }
+            if self.mode == .home { self.resize(self.size) }
+        }
+        later(62) { self.refreshMarket() }
+    }
+
+    private func convertSelection() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let files = Convert.finderSelection()
+            DispatchQueue.main.async {
+                guard self.mode == .listen else { return }
+                guard !Choices.all(for: files, turkish: turkish).isEmpty else {
+                    self.notice = L("Select a PDF, document or picture in Finder first.", "Önce Finder'da bir PDF, belge ya da resim seç.")
+                    return
+                }
+                self.dragIn()
+                self.copied = false
+                self.swallowed = Date()
+                self.offer(files)
+            }
+        }
+    }
+
+    static let jobs = 5
 
     func readAssets() { assets = Market.load(from: marketFile, turkish: turkish) }
 
