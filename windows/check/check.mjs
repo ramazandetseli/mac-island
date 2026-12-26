@@ -120,7 +120,9 @@ await page.evaluate(() => save({ hide: "never" })); await nap(1500); hand("move"
 hand("close", 0, 0, "Kavra settings"); await until(() => !hand("windows").includes("Kavra settings"), "the settings close"); await nap(6000)
 say(true, "cost of the Kavra bar: " + hand("cost", kavra.pid, 30))
 const game = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "hand.ps1"), "full", "60"], { stdio: "ignore" })
-await nap(5000); hand("move", 300, 200); hand("click"); await until(() => hand("front") === "A game", "a game fills the screen"); await is(now => now.full && now.down === 1 && !now.shown, "the bar goes away"); await nap(1500); photo("11-game.png")
+await nap(5000); hand("move", 300, 200)
+// On a slow machine the first click can come before the game is there.
+await until(() => { if (hand("front") === "A game") return true; hand("click"); return hand("front") === "A game" }, "a game fills the screen"); await is(now => now.full && now.down === 1 && !now.shown, "the bar goes away"); await nap(1500); photo("11-game.png")
 const cursor = hand("cursor"); hand("move", 512, full - 1)
 await is(now => now.down === 0 && now.shown, `the mouse at the very bottom calls it (cursor ${cursor})`); await nap(400); photo("12-game-bar.png")
 hand("move", 512, 200); await is(now => now.down === 1 && !now.shown, "and it leaves again"); game.kill(); await is(now => !now.full && now.shown, "after the game the bar is back")
