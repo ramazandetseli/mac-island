@@ -1,32 +1,5 @@
 // Plays Telegram and a few computers around the real relay: npm test
-import { createServer } from "node:http"
-import { createTestHarness } from "wrangler"
-
-const KEY = "123456789:abcdefghijklmnopqrstuvwxyzABCDEFGHI"
-let bad = 0, message = 100, hook = null
-const say = (good, text) => { console.log((good ? "ok   " : "FAIL ") + text); if (!good) bad++ }
-const nap = time => new Promise(done => setTimeout(done, time))
-const until = async (test, time = 4000) => { for (const end = Date.now() + time; Date.now() < end; await nap(20)) if (test()) return true; return false }
-
-const said = []
-const server = createServer(async (request, answer) => {
-  const parts = []; for await (const part of request) parts.push(part)
-  const raw = Buffer.concat(parts), [, bot, method] = request.url.split("/"), send = result => answer.end(JSON.stringify({ ok: true, result }))
-  if (request.url === `/file/bot${KEY}/voice/a%20b.oga`) return answer.end("a voice")
-  if (bot !== "bot" + KEY) { answer.statusCode = 401; return answer.end('{"ok":false,"error_code":401}') }
-  const type = request.headers["content-type"] ?? "", body = type.startsWith("application/json") ? JSON.parse(raw) : raw.toString("latin1")
-  said.push({ method, body, type })
-  if (method === "getMe") return send({ id: 123456789, username: "KavraTestBot" })
-  if (method === "getWebhookInfo") return send({ url: hook?.url ?? "" })
-  if (method === "setWebhook") { hook = body; return send(true) }
-  if (method === "getFile") return send({ file_path: "voice/a b.oga" })
-  send(method.startsWith("send") ? { message_id: ++message } : true)
-}).listen(0, "127.0.0.1")
-await new Promise(done => server.on("listening", done))
-
-const relay = createTestHarness({ workers: [{ configPath: "./wrangler.jsonc", vars: { TELEGRAM: `http://127.0.0.1:${server.address().port}` }, secrets: { BOT_KEY: KEY } }] })
-const base = (await relay.listen()).url.origin
-const last = (method, from = 0) => said.slice(from).findLast(one => one.method === method)
+import { base, end, KEY, last, nap, relay, said, say, stage, tell, until } from "./stage.mjs"
 
 class Desk {
   constructor(name) { this.name = name; this.secret = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url"); this.news = [] }
@@ -40,11 +13,9 @@ class Desk {
   async pair() { return (await (await this.ask("pair", { name: this.name })).json()).result }
   got() { return this.news.filter(one => one.update) }
 }
-let count = 1000
-const tell = async (person, more, word = hook.secret_token) => fetch(base + "/hook", { method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": word }, body: JSON.stringify({ update_id: ++count, ...(more.data ? { callback_query: { id: "q" + count, from: person, data: more.data, message: { message_id: 5, chat: { id: person.id, type: "private" } } } } : { message: { message_id: ++message, from: person, chat: { id: person.id, type: more.group ? "group" : "private" }, date: 1, ...more } }) }) })
 const ann = { id: 11, first_name: "Ann", language_code: "en" }, can = { id: 22, first_name: "Can", last_name: "Öz", language_code: "tr" }
 
-say((await (await fetch(base)).text()).includes("@KavraTestBot") && hook.url === base + "/hook" && hook.secret_token.length === 43, "opening the address connects the bot")
+say((await (await fetch(base)).text()).includes("@KavraTestBot") && stage.hook.url === base + "/hook" && stage.hook.secret_token.length === 43, "opening the address connects the bot")
 said.length = 0; await fetch(base); say(!last("setWebhook"), "and only once")
 say((await tell(ann, { text: "hi" }, "wrong")).status === 403, "nobody else can play Telegram")
 await tell(ann, { text: "hi" }); say(last("sendMessage").body.text.includes("no computer yet"), "a stranger is told what to do")
@@ -90,8 +61,8 @@ const voice = await mac.ask("file/abc", undefined, { method: "GET", body: undefi
 
 await mac.ask("forget"); say(await until(() => mac.closed === 4001) && (await mac.ask("call/sendMessage", { text: "x" })).status === 401, "a computer can leave")
 await tell(ann, { text: "who is left" }); say(await until(() => pc.got().length === 2), "and the other one takes its place")
-const again = count; await fetch(base + "/hook", { method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": hook.secret_token }, body: JSON.stringify({ update_id: again, message: { message_id: 1, from: ann, chat: { id: 11, type: "private" }, text: "twice" } }) })
-await nap(100); say(pc.got().length === 2, "what Telegram says twice is done once")
+await tell(ann, { text: "twice", update: 5000 }); await tell(ann, { text: "twice", update: 5000 })
+await nap(100); say(pc.got().length === 3, "what Telegram says twice is done once")
 await pc.ask("forget"); await tell(ann, { text: "hi" }); say(last("sendMessage").body.text.includes("no computer yet"), "after the last one nothing is left")
 say(!JSON.stringify([mac.news, pc.news, other.news]).includes(KEY), "no computer ever sees the bot's key")
-console.log(bad ? `${bad} FAILED` : "ALL OK"); await relay.close(); server.close(); process.exit(bad ? 1 : 0)
+await end()

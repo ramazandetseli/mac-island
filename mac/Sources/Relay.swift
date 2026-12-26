@@ -20,6 +20,9 @@ final class Relay: NSObject, URLSessionWebSocketDelegate {
         return place.hasSuffix("/") ? String(place.dropLast()) : place
     }
 
+    /// The name that this Mac has in Telegram.
+    static var desk: String { Foundation.Host.current().localizedName ?? "Mac" }
+
     static func secret() -> String {
         var bytes = [UInt8](repeating: 0, count: 32)
         for index in bytes.indices { bytes[index] = .random(in: .min ... .max) }

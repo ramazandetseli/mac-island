@@ -186,7 +186,7 @@ final class Remote {
         guard let home = Relay.home else { return done(false) }
         let secret = shared && saved.relay == home && !saved.token.isEmpty ? saved.token : Relay.secret()
         let ask = Telegram(token: secret, base: home, shared: true)
-        let name = Host.current().localizedName ?? "Mac"
+        let name = Relay.desk
         sender.async {
             let result = ask.call("pair", ["name": name]).result as? Telegram.JSON
             DispatchQueue.main.async {
@@ -478,8 +478,8 @@ final class Remote {
 
     private func welcome() {
         if !full {
-            return greet(L("Connected to \(Host.current().localizedName ?? "your Mac"). I tell you when a job is done and when a limit runs low. Use the buttons for the rest. What you write here is copied to the Mac's clipboard.\n\nTo give jobs, see the screen or get files too, press Allow everything in Kavra on the Mac.",
-                           "\(Host.current().localizedName ?? "Mac'in") bağlandı. İş bitince ve limit azalınca haber veririm. Gerisi için alttaki düğmeleri kullan. Buraya yazdığın Mac'in panosuna kopyalanır.\n\nİş vermek, ekranı görmek ve dosya almak da istersen Mac'te Kavra'dan Her şeye izin ver'e bas."))
+            return greet(L("Connected to \(Relay.desk). I tell you when a job is done and when a limit runs low. Use the buttons for the rest. What you write here is copied to the Mac's clipboard.\n\nTo give jobs, see the screen or get files too, press Allow everything in Kavra on the Mac.",
+                           "\(Relay.desk) bağlandı. İş bitince ve limit azalınca haber veririm. Gerisi için alttaki düğmeleri kullan. Buraya yazdığın Mac'in panosuna kopyalanır.\n\nİş vermek, ekranı görmek ve dosya almak da istersen Mac'te Kavra'dan Her şeye izin ver'e bas."))
         }
         greet(L("Connected to your Mac. What you write here is copied to the Mac's clipboard. To give Claude a job, start with /job. Use the buttons for the rest.",
                "Mac'ine bağlandın. Buraya yazdığın her şey Mac'in panosuna kopyalanır. Claude'a iş vermek için başına /is yaz. Gerisi için alttaki düğmeleri kullan."))

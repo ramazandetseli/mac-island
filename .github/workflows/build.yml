@@ -22,6 +22,11 @@ jobs:
             grep -E -A4 "error:" build.log | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' | sed 's/^/::error title=build::/'; echo; exit 1; }
       - name: Use it
         run: python3 mac/check.py "$(cd mac && swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/Kavra" mac/photos
+      - name: Talk to it through the shared bot
+        run: |
+          cd relay && npm ci --no-audit --no-fund && node test.mjs 2>&1 | tee talk.log && [ "${PIPESTATUS[0]}" = 0 ] && open ../mac/build/Kavra-mac.dmg && sleep 5
+          node play.mjs /Volumes/Kavra/Kavra.app/Contents/MacOS/Kavra 2>&1 | tee -a talk.log; result=${PIPESTATUS[0]}
+          cp talk.log ../mac/photos/; grep FAIL talk.log | sed 's/^/::error title=FAIL::/'; exit $result
       - name: Keep the photos on their own branch
         if: always() && github.event_name == 'push'
         run: |
