@@ -1,3 +1,5 @@
+**English** | [Türkçe](README.tr.md)
+
 # Kavra for Mac
 
 **Control your Mac without making a sound.**
@@ -5,8 +7,6 @@
 Sit in a library, mouth "find the bug", and Claude Code gets to work. Whisper "open Safari and find a lofi playlist", and your Mac does it. Kavra lives in the MacBook notch, right under the camera it reads your lips with.
 
 *kavra* is Turkish for "grasp".
-
-<!-- Add a 15 second video here: lips move, no sound, the Mac works by itself. -->
 
 ## What it does
 
@@ -187,6 +187,8 @@ Kavra has no account. Its small server carries the messages of the shared Telegr
 ## Tokens
 
 The numbers come from the logs that coding tools keep on this Mac: Claude Code in the terminal, in an editor or in the Claude app, and the tasks that the Claude app runs on this Mac. Chats and work in the cloud leave no count here, so they add no tokens; they only lower what is left.
+
+The two bars under the table show how full Claude's 5 hour and weekly limits are. They include chats and work in the cloud.
 
 **Left** is the share of a limit you can still use. The notch shows the smaller one of your 5 hour and weekly limits, amber under 25% and red under 10%. Hover over a tool in the panel to see both. At 20% and again at 5% the notch and your phone tell you, and once more when the limit is back. Turn all of this off with **What is left of my limits** in the settings.
 
