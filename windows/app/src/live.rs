@@ -155,8 +155,11 @@ pub fn close(why: &str) {
         if let Some(viewer) = &room.viewer {
             viewer.line.close();
         }
-        if let Some(saved) = crate::phone::paired().filter(|_| room.card != 0 && !why.is_empty()) {
-            saved.rewrite(room.card, why, None);
+        // First the way in is gone, and only then does the phone say so.
+        let card = room.card;
+        drop(room);
+        if let Some(saved) = crate::phone::paired().filter(|_| card != 0 && !why.is_empty()) {
+            saved.rewrite(card, why, None);
         }
         touch::perform(&Act::Press(false), RECT::default());
         news();
