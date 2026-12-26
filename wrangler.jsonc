@@ -6,7 +6,7 @@
   "compatibility_date": "2026-06-01",
   "workers_dev": true,
   "rules": [{ "type": "Data", "globs": ["**/*.jpg"], "fallthrough": true }],
-  "vars": { "TELEGRAM": "https://api.telegram.org", "GITHUB": "https://api.github.com/repos/ramazandetseli/mac-island/releases?per_page=100", "OWNER": "" },
+  "vars": { "TELEGRAM": "https://api.telegram.org", "GITHUB": "https://api.github.com/repos/ramazandetseli/mac-island/releases?per_page=100", "OWNER": "g-lEVYGOKeFvb8xv7awl" },
   "durable_objects": { "bindings": [{ "name": "COMPUTER", "class_name": "Computer" }, { "name": "PERSON", "class_name": "Person" }, { "name": "BOARD", "class_name": "Board" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Computer", "Person"] }, { "tag": "v2", "new_sqlite_classes": ["Board"] }],
   "ratelimits": [{ "name": "GATE", "namespace_id": "7301", "simple": { "limit": 120, "period": 60 } }, { "name": "FEW", "namespace_id": "7302", "simple": { "limit": 10, "period": 60 } }]
