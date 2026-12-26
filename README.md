@@ -31,14 +31,16 @@ The files are built on GitHub from this code; you can see each build under [Acti
 | Tokens today and this week for Claude Code, Codex, Antigravity, OpenCode, Copilot and Gemini CLI | yes | yes |
 | What is left of your Claude and Codex limits | yes | yes |
 | Your latest work in every tool, one click from its folder | yes | yes |
-| Allow or refuse what Claude Code asks, and answer its questions | | yes |
+| Allow or refuse what Claude Code asks, and answer its questions | yes | yes |
 | Your week as a picture to share | yes | yes |
 | News when a job is done, on the screen and in Telegram | yes | yes |
 | Music controls | yes | yes |
-| A dock that can replace the taskbar | yes | |
+| Prices: currencies, gold, stocks | yes | yes |
+| A shelf for files, and turning pictures and PDFs into something else | yes | yes |
+| A dock that can replace the taskbar, with its own search | yes | |
 | Coding jobs, live screen and voice from your phone | | yes |
 | Control by lips, whispers and taps beside the trackpad | | yes |
-| Shelf, file conversion, study questions from your notes | | yes |
+| Word files, films, study questions from your notes | | yes |
 
 Cursor's tokens are counted only on the Mac. Antigravity's limit too.
 
@@ -55,12 +57,18 @@ A laptop without a notch gets one that is upside down: a small black island that
 
 **Turn features on and off** with a right-click on the island: limits, music, news when a job is done, new versions, opening with Windows, the phone. The settings have the same switches on the Features page.
 
+**Answer Claude Code from the island.** Turn it on in the tour, the settings or the island's menu. It adds one line to `~/.claude/settings.json` and takes it out again when you turn it off. The terminal keeps asking too, and the first answer counts.
+
+**Drop a file on the island** to keep it on the shelf, make a PDF, PNG or JPG of a picture, take the text out of a picture or a PDF, or turn a PDF into pictures. Windows does this itself, so nothing leaves your computer, and the original always stays.
+
 The Kavra bar in detail:
 
 - **Icons grow under the mouse.** Under each app there is one light for each open window, amber for the app in front.
 - **Click** to open an app, bring it forward or put it away. **Middle-click** for a new window. **Right-click** for its windows and to keep it in the bar.
 - **Drag** icons to change their order, or pull one up out of the bar to remove it. Drop a program on the bar to add it. The apps on your Windows taskbar are there from the start.
 - **Make it yours** in the settings: icon size, growth, spacing, corners, colour, solidity, and when the bar hides.
+- **Search.** The start button and the Windows key open Kavra's own search: apps, your latest projects, files by name, Windows settings, sums and the web. You choose what it looks for on the Search page of the settings, or go back to the Windows menu there.
+- **The line at the right end** shows the desktop, and brings the windows back.
 - **In a full-screen game or film** the bar goes away. Rest the mouse at the very bottom of the screen to call it.
 - **The icons beside the Windows clock** are one right-click on Kavra's clock away: it brings the Windows taskbar up for 15 seconds.
 
@@ -78,7 +86,7 @@ The Mac app does more: start a coding job from your phone and watch the screen l
 
 ## Your data
 
-Kavra has no account, and by itself it sends nothing about you anywhere. Token counts come from the logs the tools keep on your own computer. What is left of the Claude limit comes from Claude Code's own `/usage` command, which asks Anthropic and does not use a model. The picture of your week holds numbers and tool names, no projects and no prompts. Features that do use the internet, such as phone control on the Mac, are off until you turn them on. If you connect your phone to the shared Telegram bot, the messages between the two pass through a [small server](relay/README.md) that does not store them; whoever runs it could in theory read them, so jobs, the screen and files stay closed until you open them on your computer. Without any of this, Kavra only asks GitHub twice a day whether there is a new version, and you can turn that off too. The [Mac guide](mac/README.md#privacy) lists them all.
+Kavra has no account, and by itself it sends nothing about you anywhere. Token counts come from the logs the tools keep on your own computer. What is left of the Claude limit comes from Claude Code's own `/usage` command, which asks Anthropic and does not use a model. The picture of your week holds numbers and tool names, no projects and no prompts. Features that do use the internet, such as phone control on the Mac, are off until you turn them on. If you connect your phone to the shared Telegram bot, the messages between the two pass through a [small server](relay/README.md) that does not store them; whoever runs it could in theory read them, so jobs, the screen and files stay closed until you open them on your computer. Prices come from Yahoo Finance, only if you turn them on and while the panel is open. Without any of this, Kavra only asks GitHub twice a day whether there is a new version, and you can turn that off too. The [Mac guide](mac/README.md#privacy) lists them all.
 
 ## Build it yourself
 

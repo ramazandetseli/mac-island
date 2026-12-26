@@ -2,15 +2,21 @@
 
 ## English
 
-- Windows: right-click the island to turn features on and off, like the menu on the Mac. The settings have a Features page with the same switches.
-- Windows: the island says when a job is done.
-- Windows: you can see the tour again, and connect your phone from the same menu.
+- Windows: when Claude Code asks for permission or has a question, answer it on the island.
+- Windows: Kavra's own search on the start button and the Windows key. It finds apps, projects, files and settings, and does sums.
+- Windows: drop a file on the island to keep it on a shelf, or to turn a picture or a PDF into something else.
+- Windows: right-click the island to turn features on and off. New ones: prices, and news when a job is done.
+- Windows: a line at the right end of the Kavra bar shows the desktop.
+- Windows: apps from the Store no longer have a coloured frame around their icon.
 
 ## Türkçe
 
-- Windows: adaya sağ tıklayınca özellikleri açıp kapatırsın, Mac'teki menü gibi. Aynı düğmeler ayarlardaki Özellikler sayfasında da var.
-- Windows: iş bitince adada yazar.
-- Windows: aynı menüden turu tekrar görebilir, telefonunu bağlayabilirsin.
+- Windows: Claude Code izin isteyince ya da soru sorunca cevabını adadan ver.
+- Windows: başlat düğmesinde ve Windows tuşunda Kavra'nın kendi araması. Uygulama, proje, dosya ve ayar bulur, hesap yapar.
+- Windows: adaya dosya bırak, rafta dursun ya da resmi ve PDF'i başka türe çevirsin.
+- Windows: adaya sağ tıklayıp özellikleri aç kapat. Yeniler: piyasa ve iş bitince haber.
+- Windows: Kavra barının en sağındaki çizgi masaüstünü gösterir.
+- Windows: mağaza uygulamalarının ikonunda artık renkli çerçeve yok.
 
 # 0.23.0
 
