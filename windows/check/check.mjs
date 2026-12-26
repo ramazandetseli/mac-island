@@ -113,6 +113,7 @@ const before = hand("front"); hand("click"); await nap(1200); const after = hand
 say(before !== after || after !== again, `a click brings the window up and down: "${before}" > "${after}" > "${again}"`)
 await press(item("island").at); await is(now => now.rise === 1, "the island opens")
 await is(now => now.pill.join().includes("69"), "Claude's limit is read", 15000); await nap(800); photo("4-island.png")
+say(state().panel.filter(spot => spot.name === "fill").length === 2, "two bars show how full Claude's limits are, also beside tokens")
 say(state().works.some(work => work.includes("magaza")) && state().days.filter(Boolean).length === 6, "work and tokens are read: " + JSON.stringify(state().days))
 const day = new Date(), name = `Kavra ${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}.png`
 await press(spot("panel", "share").at)

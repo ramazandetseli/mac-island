@@ -30,7 +30,7 @@ function pick(title, name, options, note) {
 // What only the Kavra bar has.
 const bar = () => [
     pick(L("Hide the bar", "Barı gizle"), "hide", { never: L("Never", "Hiç"), covered: L("Under windows", "Pencere altında"), always: L("Always", "Her zaman") }, L("A hidden bar comes back when the mouse touches the bottom of the screen. If it never hides, windows leave room for it.", "Gizli bar, fareyi ekranın en altına değdirince gelir. Hiç gizlenmezse pencereler ona yer bırakır.")),
-    flip(L("Start button", "Başlat düğmesi"), "start"), flip(L("Clock", "Saat"), "clock"), flip(L("Network, sound and battery", "İnternet, ses ve pil"), "tray", L("A click opens the quick settings of Windows. The battery is only there on a laptop.", "Tıklayınca Windows'un hızlı ayarları açılır. Pil sadece laptopta görünür.")), flip(L("Line that shows the desktop", "Masaüstünü gösteren çizgi"), "desk", L("At the right end of the bar. A second click brings the windows back.", "Barın en sağında. İkinci tıklama pencereleri geri getirir.")), flip(L("Names above the icons", "İkonların üstünde ad"), "names"),
+    flip(L("Start button", "Başlat düğmesi"), "start"), flip(L("Clock", "Saat"), "clock"), flip(L("Network, sound and battery", "İnternet, ses ve pil"), "tray", L("A click opens Kavra's own panel for the sound or the Wi-Fi. The battery is only there on a laptop.", "Tıklayınca Kavra'nın ses ya da Wi-Fi paneli açılır. Pil sadece laptopta görünür.")), flip(L("Line that shows the desktop", "Masaüstünü gösteren çizgi"), "desk", L("At the right end of the bar. A second click brings the windows back.", "Barın en sağında. İkinci tıklama pencereleri geri getirir.")), flip(L("Names above the icons", "İkonların üstünde ad"), "names"),
 ]
 
 function door() {
