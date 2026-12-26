@@ -1,0 +1,59 @@
+name: Film
+on:
+  push:
+    branches: ["film/**"]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: bash, working-directory: film } }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kavra as people get it
+        run: |
+          gh release download v0.28.0 -p Kavra-windows.exe && ./Kavra-windows.exe //S; sleep 12; ls "$LOCALAPPDATA/Kavra"
+          choco install ffmpeg -y --no-progress > /dev/null; (cd ../relay && npm ci --no-audit --no-fund); (cd ../windows/check && npm install --no-save --no-package-lock playwright-core@1.66.1)
+      - name: A speaker
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Start-Service audiosrv
+          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip -OutFile cable.zip
+          if ((Get-FileHash cable.zip).Hash -ne "66FD0A4D9F4896FF41632B7E3D53892C085C4561F53E8AE8D0F0BC10EEDD1CDD") { throw "another file" }
+          Expand-Archive cable.zip cable
+          (Get-AuthenticodeSignature cable/vbaudio_cable64_win7.cat).SignerCertificate | Export-Certificate -FilePath vb.cer | Out-Null
+          Import-Certificate -FilePath vb.cer -CertStoreLocation Cert:/LocalMachine/TrustedPublisher | Out-Null
+          Start-Process -Wait cable/VBCABLE_Setup_x64.exe "-i","-h"
+          Start-Sleep 5; Restart-Service audiosrv -Force
+      - run: for one in tr en; do timeout 420 node windows.mjs "$LOCALAPPDATA/Kavra/kavra.exe" out $one 2>&1 | tee -a out-$one.txt || true; taskkill //IM kavra.exe //F || true; sleep 4; done; mkdir -p out; cp out-*.txt out/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows, path: film/out }
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: film } }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          gh release download v0.28.0 -p Kavra-mac.dmg; hdiutil attach -nobrowse Kavra-mac.dmg; cp -R /Volumes/Kavra/Kavra.app /tmp/; xattr -dr com.apple.quarantine /tmp/Kavra.app || true
+          which ffmpeg || brew install ffmpeg
+          for one in tr en; do python3 mac.py /tmp/Kavra.app/Contents/MacOS/Kavra out $one 2>&1 | tee -a out-$one.txt; sleep 3; done; cp out-*.txt out/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac, path: film/out }
+  keep:
+    needs: [windows, mac]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all }
+      - run: |
+          cd all && git init -qb films && git add . && git -c user.name=Kavra -c user.email=noreply@github.com commit -qm "Films of ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" films
