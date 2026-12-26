@@ -77,9 +77,6 @@ struct RootView: View {
         if store.mode == .tour { return (store.tourShare, nil) }
         if store.mode == .news { return (store.loading ?? 0.3, nil) }
         if store.mode == .door { return (0.5, store.asks.first?.deletes == true ? .ember : .amber) }
-        if let quiz = store.quiz, let picked = store.picked {
-            return picked == quiz.answer ? (1, .ice) : (0.4, .ember)
-        }
         return (0.3, nil)
     }
 
@@ -88,7 +85,6 @@ struct RootView: View {
         case .closed: EmptyView()
         case .peek: PeekView(store: store).transition(.opacity)
         case .home: HomeView(store: store).transition(.opacity)
-        case .quiz: QuizView(store: store).transition(.opacity)
         case .hole: HoleView(store: store).transition(.opacity)
         case .pilot: PilotView(store: store, pilot: store.pilot).transition(.opacity)
         case .listen: ListenView(store: store, lips: store.lips).transition(.opacity)
@@ -158,17 +154,17 @@ struct Wings: View {
     @ViewBuilder private var sign: some View {
         if store.mode == .tour || store.mode == .news {
             EmptyView()
-        } else if [.quiz, .door].contains(store.mode) || (store.mode == .home && !store.working) {
-            Text(store.mode == .quiz ? store.quizProject : store.mode == .door ? store.asks.first?.project ?? "" : "Kavra")
+        } else if store.mode == .door || (store.mode == .home && !store.working) {
+            Text(store.mode == .door ? store.asks.first?.project ?? "" : "Kavra")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.light)
                 .lineLimit(1)
         } else if store.watched {
             Image(systemName: "iphone").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.amber)
-        } else if store.showsSong?.playing == true, store.quiz == nil, !store.working, !store.converting {
+        } else if store.showsSong?.playing == true, !store.working, !store.converting {
             Bars()
         } else {
-            Signal(working: store.working || store.converting, waiting: store.quiz != nil)
+            Signal(working: store.working || store.converting, waiting: false)
         }
     }
 
@@ -260,7 +256,7 @@ struct HomeView: View {
         VStack(spacing: 14) {
             HStack(alignment: .top, spacing: 28) {
                 resume.frame(maxWidth: .infinity, alignment: .leading)
-                TokenView(snapshot: store.snapshot, plan: store.planText, lefts: store.lefts, share: store.shareReport).frame(width: 244)
+                TokenView(snapshot: store.snapshot, plan: store.planText, lefts: store.lefts, share: store.shareReport, settings: store.showSettings).frame(width: 244)
             }
             .frame(maxHeight: .infinity, alignment: .top)
             if store.marketOn { MarketView(store: store) }
@@ -454,6 +450,7 @@ struct TokenView: View {
     var plan: String?
     var lefts: (Tool) -> [Left]
     var share: () -> Void
+    var settings: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -489,6 +486,9 @@ struct TokenView: View {
                     .disabled(snapshot.spent.isEmpty)
                     .opacity(snapshot.spent.isEmpty ? 0.35 : 1)
                     .help(L("Make a picture of my week", "Haftamın karnesini hazırla"))
+                Button(action: settings) { Image(systemName: "gearshape").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.light).frame(width: 26, height: 20).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .help(L("Settings", "Ayarlar"))
             }
             week
         }
@@ -543,93 +543,6 @@ struct TokenView: View {
         var calendar = Calendar.current
         calendar.locale = Locale(identifier: turkish ? "tr" : "en")
         return calendar.shortWeekdaySymbols[calendar.component(.weekday, from: date) - 1]
-    }
-}
-
-struct QuizView: View {
-    @ObservedObject var store: Store
-
-    var body: some View {
-        if let quiz = store.quiz {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 14) {
-                    Text(quiz.question)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.light)
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
-                    if store.picked == nil {
-                        VStack(spacing: 6) {
-                            Button(L("Skip", "Geç")) { store.endQuiz() }.buttonStyle(Pill(strong: false))
-                            if store.lipsOn { MouthView(lips: store.lips).frame(width: 52, height: 26) }
-                        }
-                    }
-                }
-                ForEach(quiz.options.indices, id: \.self) { index in
-                    Button { store.pick(index) } label: { row(quiz, index) }
-                        .buttonStyle(.plain)
-                }
-                if store.picked != nil {
-                    HStack(alignment: .top, spacing: 14) {
-                        Text(quiz.why)
-                            .font(.system(size: 13))
-                            .foregroundStyle(Color.light)
-                            .lineLimit(4)
-                            .minimumScaleFactor(0.85)
-                        Spacer(minLength: 0)
-                        VStack(spacing: 6) {
-                            Button(store.studying ? L("Next", "Sıradaki") : L("Got it", "Anladım")) { store.endQuiz() }.buttonStyle(Pill(strong: true))
-                            if store.studying { Button(L("Finish", "Bitir")) { store.endStudy() }.buttonStyle(Pill(strong: false)) }
-                        }
-                    }
-                    .padding(.top, 4)
-                    .transition(.opacity)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 10)
-        } else if store.studying {
-            VStack(spacing: 14) {
-                Signal(working: true, waiting: false)
-                Text(L("Writing questions from your notes…", "Notlarından soru hazırlıyorum…"))
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Color.light)
-                Button(L("Finish", "Bitir")) { store.endStudy() }.buttonStyle(Pill(strong: false))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private func row(_ quiz: Quiz, _ index: Int) -> some View {
-        let answered = store.picked != nil
-        let right = answered && index == quiz.answer
-        let wrong = answered && index == store.picked && index != quiz.answer
-        let leaning = !answered && store.leaning == index
-        let tint: Color = right ? .ice : wrong ? .ember : leaning ? .amber : .light
-        return HStack {
-            if store.lipsOn {
-                Text(LipReader.quiz[index])
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(leaning ? Color.amber : Color.dim)
-                    .frame(width: 38, alignment: .leading)
-            }
-            Text(quiz.options[index])
-                .font(.system(size: 13, weight: right ? .semibold : .regular))
-                .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            Spacer()
-            if right { Image(systemName: "checkmark").foregroundStyle(tint) }
-            if wrong { Image(systemName: "xmark").foregroundStyle(tint) }
-        }
-        .font(.system(size: 12, weight: .bold))
-        .padding(.horizontal, 12)
-        .frame(height: 34)
-        .background(RoundedRectangle(cornerRadius: 9).fill(tint.opacity(right || wrong || leaning ? 0.18 : 0.09)))
-        .contentShape(Rectangle())
-        .opacity(answered && !right && !wrong ? 0.45 : 1)
     }
 }
 
@@ -753,7 +666,7 @@ struct PilotView: View {
             let chosen = pilot.chosen == index
             Button { pilot.choose(index) } label: {
                 HStack {
-                    Text(LipReader.quiz[index]).font(.system(size: 12, weight: .semibold)).foregroundStyle(chosen ? Color.amber : Color.dim).frame(width: 38, alignment: .leading)
+                    Text(LipReader.answers[index]).font(.system(size: 12, weight: .semibold)).foregroundStyle(chosen ? Color.amber : Color.dim).frame(width: 38, alignment: .leading)
                     Text(options[index].label).font(.system(size: 13, weight: chosen ? .semibold : .regular)).foregroundStyle(chosen ? Color.amber : Color.light).lineLimit(1).minimumScaleFactor(0.75)
                     Spacer()
                 }
@@ -901,12 +814,12 @@ struct HoleView: View {
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
                 if store.converting { Signal(working: true, waiting: false) }
-                if store.lipsOn || store.commandsOn { MouthView(lips: store.lips).frame(width: 52, height: 26) }
+                if store.commandsOn { MouthView(lips: store.lips).frame(width: 52, height: 26) }
             }
             ForEach(store.shown.indices, id: \.self) { index in
                 Button { store.convert(index) } label: {
                     HStack {
-                        Text(LipReader.quiz[index]).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dim).frame(width: 38, alignment: .leading)
+                        Text(LipReader.answers[index]).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.dim).frame(width: 38, alignment: .leading)
                         Text(store.shown[index].label).font(.system(size: 13)).foregroundStyle(Color.light).lineLimit(1)
                         Spacer()
                     }

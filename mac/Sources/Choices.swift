@@ -1,7 +1,7 @@
 import Foundation
 
 enum Target: String {
-    case word, pdf, images, text, jpg, png, merge, shrink, study, translate, gif, video
+    case word, pdf, images, text, jpg, png, merge, shrink, translate, gif, video
 }
 
 struct Choice: Equatable {
@@ -20,19 +20,18 @@ enum Choices {
         func say(_ english: String, _ local: String) -> String { turkish ? local : english }
         let kinds = Set(files.map { $0.pathExtension.lowercased() })
         guard !kinds.isEmpty else { return [] }
-        let study = Choice(target: .study, label: say("Quiz me on it (AI)", "Bana soru sor, ders modu (AI)"))
         let translate = Choice(target: .translate, label: say("Translate to English, Word (AI)", "Türkçeye çevir, Word (AI)"))
         let word = Choice(target: .word, label: say("Word, text only", "Word, sadece yazılar"))
         let shrink = Choice(target: .shrink, label: say("Smaller PDF", "PDF'i küçült"))
         let text = Choice(target: .text, label: say("Plain text", "Düz metin"))
         if kinds == ["pdf"] {
             if files.count > 1 { return [Choice(target: .merge, label: say("Merge into one PDF", "Tek PDF'te birleştir")), word, shrink] }
-            return [study, word, translate, shrink, Choice(target: .images, label: say("Pictures, one per page", "Resim, her sayfa ayrı")), text]
+            return [word, translate, shrink, Choice(target: .images, label: say("Pictures, one per page", "Resim, her sayfa ayrı")), text]
         }
         if kinds.isSubset(of: movies) {
             return [Choice(target: .gif, label: say("GIF, good for a README", "GIF, README için")), Choice(target: .video, label: say("Smaller MP4", "Küçük MP4"))]
         }
-        if kinds.isSubset(of: notes) { return files.count == 1 ? [study, translate] : [] }
+        if kinds.isSubset(of: notes) { return files.count == 1 ? [translate] : [] }
         if kinds.isSubset(of: pictures) {
             let other: Target = kinds.isSubset(of: ["jpg", "jpeg"]) ? .png : .jpg
             return [
@@ -44,7 +43,7 @@ enum Choices {
         if kinds.isSubset(of: writing) {
             let readable = !kinds.contains("pages")
             var result = [Choice(target: .pdf, label: "PDF")]
-            if readable, files.count == 1 { result += [study, translate] }
+            if readable, files.count == 1 { result += [translate] }
             if kinds != ["docx"] { result.append(Choice(target: .word, label: "Word")) }
             if readable { result.append(text) }
             return result

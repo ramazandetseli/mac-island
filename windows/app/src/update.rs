@@ -39,14 +39,24 @@ pub fn ask() -> Option<Release> {
 /// Looks when Kavra starts and twice a day after that.
 pub fn watch() {
     sleep(Duration::from_secs(5));
+    // By the clock on the wall, because a sleeping laptop stops every timer.
+    let mut looked = 0;
+    let mut offered = (String::new(), 0);
     loop {
+        let now = chrono::Local::now().timestamp();
         let settings = Settings::load();
-        if settings.updates {
-            if let Some(release) = ask().filter(|release| release.newer(VERSION) && release.version != settings.skipped) {
-                offer(release);
+        if settings.updates && now - looked > 6 * 3600 {
+            if let Some(release) = ask() {
+                looked = now;
+                // Whoever pressed Later is asked again a day after.
+                let again = offered.0 == release.version && now - offered.1 < 86_400;
+                if release.newer(VERSION) && release.version != settings.skipped && !again {
+                    offered = (release.version.clone(), now);
+                    offer(release);
+                }
             }
         }
-        park_timeout(Duration::from_secs(43_200));
+        park_timeout(Duration::from_secs(600));
     }
 }
 

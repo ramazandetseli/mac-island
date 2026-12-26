@@ -67,6 +67,17 @@ fn words(content: &Value) -> String {
     parts.into_iter().filter(|text| !text.starts_with('<')).collect::<Vec<_>>().join("\n")
 }
 
+/// Where the Claude app keeps the logs of its tasks. It can be installed as a Store app too.
+fn rooms(home: &Path) -> Vec<PathBuf> {
+    let inside = |folder: PathBuf| std::fs::read_dir(folder).into_iter().flatten().flatten().map(|one| one.path()).collect::<Vec<_>>();
+    let store = inside(home.join("AppData/Local/Packages")).into_iter().filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("Claude_"))).map(|path| path.join("LocalCache/Roaming"));
+    let mut level: Vec<PathBuf> = store.chain([home.join("AppData/Roaming")]).map(|path| path.join("Claude/local-agent-mode-sessions")).collect();
+    for _ in 0..3 {
+        level = level.into_iter().flat_map(inside).collect();
+    }
+    level.into_iter().map(|path| path.join(".claude/projects")).filter(|path| path.exists()).collect()
+}
+
 impl Reader {
     pub fn new(home: PathBuf, ignored: &str) -> Reader {
         Reader {
@@ -96,6 +107,14 @@ impl Reader {
                     continue;
                 }
                 self.scan(&path, tool, changed);
+            }
+        }
+        // The Claude app gives each task that works on this computer a folder of its own, with the same logs in it.
+        for room in rooms(&self.home) {
+            let mut files = Vec::new();
+            walk(&room, since, 0, &mut files);
+            for (path, changed) in files {
+                self.scan(&path, Tool::Claude, changed);
             }
         }
         self.antigravity(since);

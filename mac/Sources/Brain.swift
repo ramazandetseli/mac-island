@@ -1,19 +1,7 @@
 import Foundation
 
-struct Quiz: Codable, Equatable {
-    var question: String
-    var options: [String]
-    var answer: Int
-    var why: String
-
-    var shuffled: Quiz? {
-        guard options.count == 3, Set(options).count == 3, options.indices.contains(answer) else { return nil }
-        var quiz = self
-        quiz.options.shuffle()
-        quiz.answer = quiz.options.firstIndex(of: options[answer]) ?? 0
-        return quiz
-    }
-
+/// Asks the AI tool that is there, without keeping the conversation.
+enum Brain {
     static func command(preferred: Tool, model: String = "haiku") -> String {
         let calls: [Tool: String] = [
             .claude: "claude -p --model \(model) --tools \"\" --strict-mcp-config --no-session-persistence",

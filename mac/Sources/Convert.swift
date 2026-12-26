@@ -73,7 +73,7 @@ enum Convert {
                 guard Choices.office[kind] == nil, kind != "pages", let text = document(file) else { return false }
                 return typeset(text, to: url)
             }
-        case .merge, .study, .translate:
+        case .merge, .translate:
             return []
         }
     }

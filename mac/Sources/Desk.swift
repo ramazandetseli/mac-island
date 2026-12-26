@@ -106,7 +106,7 @@ extension Store: RemoteHost {
             "screen_jobs": hasClaude ? hands : "setup", "process_management": hasClaude ? "on" : "setup",
             "voice_message": speech ? "permission" : "on", "file_management": "on", "file_receive": "on", "clipboard": "on",
             "system_monitoring": "on", "weekly_report": "on", "music_control": "on", "lock_computer": "on",
-            "lip_reading": camera != "on" ? camera : lipsOn || commandsOn ? "on" : "switched_off",
+            "lip_reading": camera != "on" ? camera : commandsOn ? "on" : "switched_off",
             "body_taps": Motion.present ? (knocksOn ? "on" : "switched_off") : "hardware",
             "own_bar": "unsupported", "own_search": "unsupported",
         ]

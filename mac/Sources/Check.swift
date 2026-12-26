@@ -160,6 +160,17 @@ import SwiftUI
             lines.append("\(name) \(store.size)")
             photograph(store, to: folder.appendingPathComponent(name + ".png"))
         }
+        // The settings, page by page.
+        store.posing = true
+        store.snapshot = sample
+        store.quotas = [Left(name: "Gemini", five: Left.Window(left: 77), week: Left.Window(left: 91))]
+        for page in SettingsView.Page.allCases {
+            store.page = page
+            let renderer = ImageRenderer(content: SettingsView(store: store))
+            renderer.scale = 2
+            if let image = renderer.cgImage { try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("settings-\(page.rawValue).png")) }
+        }
+        lines.append("claude logs:\n" + LogReader(home: FileManager.default.homeDirectoryForCurrentUser, ignored: "").inventory())
         for (name, week) in [("card", sample), ("card-real", LogReader(home: FileManager.default.homeDirectoryForCurrentUser, ignored: "").read())] {
             let report = Report(week)
             lines.append("\(name): \(report.days), window \(report.window), projects \(report.projects)\n\(report.title) \(report.story) \(report.span)")
@@ -200,7 +211,8 @@ import SwiftUI
                         week: [120_000, 400_000, 90_000, 610_000, 300_000, 750_000, 1_179_000],
                         sessions: [session, other(.antigravity, "", L("Find and fix the bug on the login page", "Giriş sayfasındaki hatayı bul ve düzelt"), 3), other(.antigravity, "/x/site", L("Make the menu fit on a phone", "Menüyü telefona uygun yap"), 20),
                                    other(.opencode, "/x/quiz", L("Move the questions into a json file", "Soruları json dosyasına taşı"), 50, "questions.json"), other(.copilot, "/x/api", L("Run the tests", "Testleri çalıştır"), 120)],
-                        found: [.claude, .antigravity, .cursor, .opencode, .copilot], spent: [.claude: 2_900_000, .antigravity: 6_100_000, .opencode: 1_240_000, .copilot: 88_000])
+                        found: [.claude, .antigravity, .cursor, .opencode, .copilot], spent: [.claude: 2_900_000, .antigravity: 6_100_000, .opencode: 1_240_000, .copilot: 88_000],
+                        last: [.claude: Date().addingTimeInterval(-840), .antigravity: Date().addingTimeInterval(-7200), .opencode: Date().addingTimeInterval(-180_000), .copilot: Date().addingTimeInterval(-430_000)])
     }
 
     private static func photograph(_ store: Store, to url: URL) {

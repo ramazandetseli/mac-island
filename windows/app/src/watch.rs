@@ -271,7 +271,9 @@ fn claude() {
         let wait = match KAVRA.looked_at.load(Relaxed) {
             true => 60,
             _ if used != before => 600,
-            _ => 3600,
+            // The chats of the Claude app lower the share too, and leave no trace here.
+            _ if crate::tray::saving() => 3600,
+            _ => 900,
         };
         if lock(&KAVRA.settings).limits && last.is_none_or(|time| time.elapsed() > Duration::from_secs(wait)) {
             last = Some(Instant::now());

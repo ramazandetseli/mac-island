@@ -111,6 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let store = Store()
     private var panel: Panel?
     private var status: NSStatusItem?
+    private let settings = SettingsWindow()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let folder = Check.folder(after: Check.flag) {
@@ -138,11 +139,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(measure), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         measure()
         panel.orderFrontRegardless()
+        store.showSettings = { [weak self] in self.map { $0.settings.show($0.store) } }
         store.measureCrowd = { [weak self] in self?.crowd() }
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(crowdSoon), name: name, object: nil)
         }
         Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.crowd() }.tolerance = 2
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.store.woke() }
         crowdSoon()
         addEditing()
         addMenu()
@@ -242,188 +245,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        if store.hasClaude {
-            let door = NSMenuItem(title: L("Answer Claude Code from the notch", "Claude Code'a çentikten cevap ver"), action: #selector(toggleDoor), keyEquivalent: "")
-            door.target = self
-            door.state = store.doorOn ? .on : .off
-            menu.addItem(door)
-        }
-        let lips = NSMenuItem(title: L("Answer with my lips (uses the camera)", "Dudakla cevapla (kamera açılır)"), action: #selector(toggleLips), keyEquivalent: "")
-        lips.target = self
-        lips.state = store.lipsOn ? .on : .off
-        menu.addItem(lips)
-        let commands = NSMenuItem(title: L("Control the Mac with lips and whispers (right ⌥)", "Mac'i dudak ve fısıltıyla yönet (sağ ⌥)"), action: #selector(toggleCommands), keyEquivalent: "")
-        commands.target = self
-        commands.state = store.commandsOn ? .on : .off
-        menu.addItem(commands)
-        let model = NSMenuItem(title: L("Use the strongest model (slower)", "En güçlü modeli kullan (daha yavaş)"), action: #selector(toggleModel), keyEquivalent: "")
-        model.target = self
-        model.state = store.strongest ? .on : .off
-        menu.addItem(model)
-        let cursor = NSMenuItem(title: L("Count Cursor tokens", "Cursor token'larını say"), action: #selector(toggleCursor), keyEquivalent: "")
-        cursor.target = self
-        cursor.state = store.cursorOn ? .on : .off
-        menu.addItem(cursor)
-        let limits = NSMenuItem(title: L("Show what is left of my AI limits in the notch", "Kalan AI limitlerini çentikte göster"), action: #selector(toggleLimits), keyEquivalent: "")
-        limits.target = self
-        limits.state = store.limitsOn ? .on : .off
-        menu.addItem(limits)
-        if store.hasAntigravity {
-            let quota = NSMenuItem(title: L("Antigravity limit too (adds a small helper to Antigravity)", "Antigravity limitini de göster (Antigravity'ye küçük bir yardımcı ekler)"), action: #selector(toggleQuota), keyEquivalent: "")
-            quota.target = self
-            quota.state = store.quotaOn ? .on : .off
-            menu.addItem(quota)
-        }
-        let market = NSMenuItem(title: L("Show prices", "Piyasayı göster"), action: #selector(toggleMarket), keyEquivalent: "")
-        market.target = self
-        market.state = store.marketOn ? .on : .off
-        menu.addItem(market)
-        let music = NSMenuItem(title: L("Show music", "Müziği göster"), action: #selector(toggleMusic), keyEquivalent: "")
-        music.target = self
-        music.state = store.musicOn ? .on : .off
-        menu.addItem(music)
-        menu.addItem(.separator())
-        if store.remote.paired {
-            let phone = NSMenuItem(title: L("Control from my phone", "Telefondan yönet"), action: #selector(togglePhone), keyEquivalent: "")
-            phone.target = self
-            phone.state = store.remote.active ? .on : .off
-            menu.addItem(phone)
-            let bright = NSMenuItem(title: L("Keep the screen on for my phone", "Telefon için ekran hep açık kalsın"), action: #selector(toggleBright), keyEquivalent: "")
-            bright.target = self
-            bright.state = store.bright ? .on : .off
-            menu.addItem(bright)
-            if store.live.state != .off {
-                let dark = NSMenuItem(title: L("Stop showing my screen to the phone", "Ekranı telefona göstermeyi kes"), action: #selector(closeLive), keyEquivalent: "")
-                dark.target = self
-                menu.addItem(dark)
-            }
-        }
-        let snow = NSMenuItem(title: L("Snow around New Year", "Yılbaşında kar yağsın"), action: #selector(toggleSeason), keyEquivalent: "")
-        snow.target = self
-        snow.state = store.season ? .on : .off
-        menu.addItem(snow)
-        let updates = NSMenuItem(title: L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), action: #selector(toggleUpdates), keyEquivalent: "")
-        updates.target = self
-        updates.state = store.updatesOn ? .on : .off
-        menu.addItem(updates)
-        let languages = NSMenu()
-        for language in Tongue.allCases {
-            let item = NSMenuItem(title: language.title, action: #selector(chooseLanguage), keyEquivalent: "")
-            item.target = self
-            item.representedObject = language.rawValue
-            item.state = Tongue.app == language ? .on : .off
-            languages.addItem(item)
-        }
-        let language = NSMenuItem(title: L("Language", "Dil"), action: nil, keyEquivalent: "")
-        language.submenu = languages
-        menu.addItem(language)
-        for (title, action) in [
-            (store.remote.paired ? L("Phone connection…", "Telefon bağlantısı…") : L("Connect my phone…", "Telefonu bağla…"), #selector(showPhone)),
-            (L("Tap beside the trackpad…", "Trackpad'in yanına vurma…"), #selector(showKnocks)),
-            (L("Edit commands…", "Komutları düzenle…"), #selector(editCommands)),
-            (L("Edit price list…", "Piyasa listesini düzenle…"), #selector(editMarket)),
-            (L("Teach quiz words again", "Soru kelimelerini yeniden öğret"), #selector(teachQuiz)),
-            (L("Teach commands again", "Komutları yeniden öğret"), #selector(teachCommands)),
-            (L("Show me around", "Turu tekrar göster"), #selector(showTour)),
-            (L("Look for a new version", "Yeni sürüm var mı, bak"), #selector(lookForUpdate)),
-        ] {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        func add(_ title: String, _ action: Selector, _ key: String = "") {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
             item.target = self
             menu.addItem(item)
         }
+        if let release = store.release, release.newer(than: Updater.version) {
+            add(L("Update to \(release.version)…", "\(release.version) sürümüne güncelle…"), #selector(showNews))
+            menu.addItem(.separator())
+        }
+        if store.live.state != .off { add(L("Stop showing my screen to the phone", "Ekranı telefona göstermeyi kes"), #selector(closeLive)) }
+        if !store.remote.paired { add(L("Connect my phone…", "Telefonumu bağla…"), #selector(showPhone)) }
+        add(L("Settings…", "Ayarlar…"), #selector(showSettings), ",")
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: L("Quit Kavra", "Kavra'dan çık"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
-    @objc private func chooseLanguage(_ item: NSMenuItem) {
-        (item.representedObject as? String).flatMap(Tongue.init).map(store.speak)
-    }
-
-    @objc private func toggleDoor() {
-        store.toggleDoor()
-    }
-
-    @objc private func lookForUpdate() {
-        store.lookForUpdate(asked: true)
-    }
-
-    @objc private func toggleSeason() {
-        store.season.toggle()
-    }
-
-    @objc private func toggleUpdates() {
-        store.updatesOn.toggle()
-    }
-
-    @objc private func showTour() {
-        store.startTour()
-    }
-
-    @objc private func toggleLips() {
-        store.toggleLips()
-    }
-
-    @objc private func toggleCommands() {
-        store.toggleCommands()
-    }
-
-    @objc private func toggleModel() {
-        store.strongest.toggle()
-    }
-
-    @objc private func toggleMarket() {
-        store.toggleMarket()
-    }
-
-    @objc private func togglePhone() {
-        store.remote.toggle()
-    }
-
-    @objc private func toggleBright() {
-        store.bright.toggle()
-    }
-
-    @objc private func closeLive() {
-        store.closeLive()
-    }
-
-    @objc private func showKnocks() {
-        store.showKnocks()
-    }
-
-    @objc private func showPhone() {
-        store.showPhone()
-    }
-
-    @objc private func toggleMusic() {
-        store.toggleMusic()
-    }
-
-    @objc private func editMarket() {
-        store.editMarket()
-    }
-
-    @objc private func toggleLimits() {
-        store.limitsOn.toggle()
-    }
-
-    @objc private func toggleQuota() {
-        store.toggleQuota()
-    }
-
-    @objc private func toggleCursor() {
-        store.toggleCursor()
-    }
-
-    @objc private func editCommands() {
-        store.editCommands()
-    }
-
-    @objc private func teachQuiz() {
-        store.trainQuiz()
-    }
-
-    @objc private func teachCommands() {
-        store.trainCommands(all: true)
-    }
+    @objc private func showSettings() { store.showSettings() }
+    @objc private func showNews() { store.showNews() }
+    @objc private func closeLive() { store.closeLive() }
+    @objc private func showPhone() { store.showPhone() }
 }

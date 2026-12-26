@@ -104,6 +104,8 @@ struct Snapshot: Equatable {
     var sessions: [Session] = []
     var found: [Tool] = []
     var spent: [Tool: Int] = [:]
+    /// When each tool last used tokens.
+    var last: [Tool: Date] = [:]
     var codex: Left?
 
     func recent(_ limit: Int) -> [Session] {
@@ -139,6 +141,7 @@ final class LogReader {
         var tool: Tool
         var day: Date
         var tokens: Tokens
+        var time: Date
     }
 
     private struct Cursor {
@@ -159,6 +162,7 @@ final class LogReader {
     private var seenGemini: Set<String> = []
     private var opened: [String: Date] = [:]
     static let antigravity = ["antigravity", "antigravity-ide", "antigravity-cli", "antigravity-acp"]
+    static let claudeApp = "Library/Application Support/Claude/local-agent-mode-sessions"
     static let cursorLog = "Library/Application Support/Kavra/cursor.jsonl"
     private let precise = ISO8601DateFormatter()
     private let plain = ISO8601DateFormatter()
@@ -184,6 +188,9 @@ final class LogReader {
                 if tool == .gemini, !file.url.path.contains("/chats/") { continue }
                 scan(file.url, tool: tool, modified: file.modified)
             }
+        }
+        for room in rooms(now) {
+            for file in logs(in: room, since: oldest) { scan(file.url, tool: .claude, modified: file.modified) }
         }
         for file in conversations(since: oldest) where opened[file.url.path] != file.modified {
             let name = file.url.deletingPathExtension().lastPathComponent
@@ -223,6 +230,7 @@ final class LogReader {
             if (0...6).contains(ago) {
                 result.week[6 - ago] += item.tokens.fresh
                 result.spent[item.tool, default: 0] += item.tokens.fresh
+                result.last[item.tool] = max(result.last[item.tool] ?? .distantPast, item.time)
             }
         }
         result.found = Tool.allCases.filter { tool in result.spent[tool] != nil || tool.homes.contains { FileManager.default.fileExists(atPath: home.appendingPathComponent($0).path) } }
@@ -230,6 +238,35 @@ final class LogReader {
             .filter { !$0.prompt.isEmpty && $0.cwd != ignored }
             .sorted { $0.date > $1.date }
         return result
+    }
+
+    private var known: (rooms: [URL], date: Date) = ([], .distantPast)
+
+    /// The Claude app gives each task that works on this Mac a folder of its own, with the same logs in it.
+    private func rooms(_ now: Date) -> [URL] {
+        if now.timeIntervalSince(known.date) < 30 { return known.rooms }
+        let files = FileManager.default
+        var level = [home.appendingPathComponent(LogReader.claudeApp)]
+        for _ in 0..<3 { level = level.flatMap { (try? files.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] } }
+        known = (level.map { $0.appendingPathComponent(".claude/projects") }.filter { files.fileExists(atPath: $0.path) }, now)
+        return known.rooms
+    }
+
+    /// Counts for the check, and nothing of what was written: how many files, how new, and the tokens of each day.
+    func inventory(now: Date = Date()) -> String {
+        _ = read(now: now)
+        var lines: [String] = []
+        for root in [home.appendingPathComponent(".claude/projects")] + rooms(now) {
+            let all = logs(in: root, since: .distantPast)
+            let newest = all.last.map { Int(now.timeIntervalSince($0.modified) / 60) }
+            lines.append("  \(root == home.appendingPathComponent(".claude/projects") ? "claude code" : "claude app"): \(all.count) files, newest \(newest.map { "\($0) min ago" } ?? "-")")
+        }
+        let days = Dictionary(grouping: usage.values.filter { $0.tool == .claude }) { calendar.dateComponents([.day], from: $0.day, to: calendar.startOfDay(for: now)).day ?? 0 }
+        for (ago, items) in days.sorted(by: { $0.key < $1.key }) {
+            let sum = items.reduce(Tokens()) { $0 + $1.tokens }
+            lines.append("  \(ago) days ago: \(items.count) answers, in \(sum.input), out \(sum.output), cached \(sum.cached)")
+        }
+        return lines.joined(separator: "\n")
     }
 
     private func conversations(since: Date) -> [(url: URL, modified: Date)] {
@@ -488,7 +525,7 @@ final class LogReader {
 
     private func record(_ key: String, _ tool: Tool, _ time: Date, _ tokens: Tokens) {
         let day = usage[key]?.day ?? calendar.startOfDay(for: time)
-        usage[key] = Usage(tool: tool, day: day, tokens: tokens)
+        usage[key] = Usage(tool: tool, day: day, tokens: tokens, time: time)
     }
 
     private func change(_ input: JSON) -> String {

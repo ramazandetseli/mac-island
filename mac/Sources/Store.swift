@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum Mode {
-    case closed, peek, home, quiz, hole, train, listen, pilot, phone, knock, door, tour, news
+    case closed, peek, home, hole, train, listen, pilot, phone, knock, door, tour, news
 }
 
 enum Peek: Equatable {
@@ -17,30 +17,28 @@ final class Store: ObservableObject {
     @Published var snapshot = Snapshot()
     @Published var notch = CGSize(width: 180, height: 32)
     @Published var peek: Peek?
-    @Published var quiz: Quiz?
-    @Published var quizProject = ""
-    @Published var picked: Int?
     @Published var working = false
     @Published var notice: String?
+    @Published var page = SettingsView.Page.notch
+    var showSettings: () -> Void = {}
+    /// The check draws the settings without a window.
+    var posing = false
+    /// What came of the last look for a new version.
+    @Published var updateNote: String?
+    var updateLooked = Date.distantPast
+    var updateOffered: (version: String, date: Date)?
     @Published var swallowed: Date?
     @Published var choices: [Choice] = []
     @Published var converting = false
     @Published var page = 0
     @Published var stage = ""
-    @Published var studying = false
     @Published var marketOn = UserDefaults.standard.bool(forKey: "marketOn") {
         didSet { UserDefaults.standard.set(marketOn, forKey: "marketOn") }
     }
     @Published var quotes: [Quote] = []
     @Published var quoteFailed = false
     private var quoted: Date?
-    private var assets: [Asset] = []
-    private var fetching = false
-    private var chapters: [String] = []
-    private var chapter = 0
-    private var waitingQuizzes: [Quiz] = []
-    private var asked: [String] = []
-    private var lesson = 0
+    @Published private(set) var assets: [Asset] = []
     var marketFile: URL { folder.appendingPathComponent("market.json") }
     var shown: [Choice] { Array(choices.dropFirst(page * 3).prefix(3)) }
     @Published var outcome: String?
@@ -110,7 +108,7 @@ final class Store: ObservableObject {
     @Published var plan: Left?
     @Published var volume: Int?
     private var planned = Date.distantPast
-    private var planSeen = Date.distantPast
+    @Published private(set) var planSeen = Date.distantPast
     var planText: String? {
         plan.map { L("Left in ", "Kalan ") + $0.text() }
     }
@@ -152,9 +150,6 @@ final class Store: ObservableObject {
     @Published var copied = false
     private var offered: [URL] = []
 
-    @Published var lipsOn = UserDefaults.standard.bool(forKey: "lips") {
-        didSet { UserDefaults.standard.set(lipsOn, forKey: "lips") }
-    }
     @Published var commandsOn = UserDefaults.standard.bool(forKey: "commandsOn") {
         didSet { UserDefaults.standard.set(commandsOn, forKey: "commandsOn") }
     }
@@ -164,12 +159,8 @@ final class Store: ObservableObject {
     @Published var commands: [Command] = []
     @Published var pending: Command?
     @Published var placeName = ""
-    @Published var leaning: Int?
     @Published var progress = 0.0
 
-    @Published var strongest = UserDefaults.standard.bool(forKey: "strongest") {
-        didSet { UserDefaults.standard.set(strongest, forKey: "strongest") }
-    }
 
     let lips = LipReader()
     let pilot: Pilot
@@ -195,7 +186,7 @@ final class Store: ObservableObject {
     var commandsFile: URL { folder.appendingPathComponent("commands.json") }
     private var library: [Command] = []
     private var place = ""
-    private var controls: [String] { [LipReader.quiz[3], LipReader.quiz[4]] }
+    private var controls: [String] { [LipReader.answers[3], LipReader.answers[4]] }
     private var commandWords: [String] { commands.map(\.say) + controls }
     private var knownWords: [String] { commandWords.filter { lips.missing([$0]).isEmpty } }
     var untaught: [String] { lips.missing(commands.map(\.say)) }
@@ -205,7 +196,7 @@ final class Store: ObservableObject {
         remote = Remote(folder: folder, binary: Bundle.main.executablePath ?? "")
         lips.said = { [weak self] word in self?.hear(word) }
         lips.moved = { [weak self] gesture in
-            self?.hear(LipReader.quiz[gesture == .nod ? 4 : 3])
+            self?.hear(LipReader.answers[gesture == .nod ? 4 : 3])
         }
         jukebox.changed = { [weak self] song in
             withAnimation(.easeOut(duration: 0.2)) { self?.song = song }
@@ -234,12 +225,11 @@ final class Store: ObservableObject {
         live.changed = { [weak self] in self?.liveChanged() }
         remote.changed = { [weak self] in self?.phoneChanged() }
         pilot.coding = { [weak self] in self?.snapshot.latest?.prompt ?? "" }
-        pilot.strongest = { [weak self] in self?.strongest ?? false }
     }
 
 
     var wing: CGFloat { notch.height + 26 }
-    var lively: Bool { watched || working || converting || quiz != nil || showsSong?.playing == true }
+    var lively: Bool { watched || working || converting || showsSong?.playing == true }
     var resting: Bool { mode == .closed && !lively && badges.isEmpty }
     var counts: Bool { badges.count == 1 || (badges.isEmpty && lively) }
     /// The first limit stands left of the notch and the others right of it.
@@ -265,7 +255,6 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
             let prices: CGFloat = marketOn ? rows * 40 + 30 : 0
             let rest: CGFloat = (showsSong == nil ? 0 : 50) + (shelf.isEmpty ? 0 : 68)
             return CGSize(width: 610, height: notch.height + 34 + rowsOfWork + prices + rest)
-        case .quiz: return CGSize(width: 560, height: notch.height + (picked == nil ? 206 : 268) + (lipsOn ? 14 : 0))
         case .hole: return CGSize(width: canShelve && choices.isEmpty ? 580 : 460, height: notch.height + (choices.count > 3 ? 214 : 200))
         case .train: return CGSize(width: 440, height: notch.height + 216)
         case .phone: return CGSize(width: 460, height: notch.height + 236)
@@ -297,7 +286,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         if cursorOn { connectCursor(true) }
         if commandsOn { waitForPermission() }
         openDoor()
-        later(4) { self.lookForUpdate() }
+        later(4) { self.keepLooking() }
         if !UserDefaults.standard.bool(forKey: "toured") { later(1.2) { if self.mode == .closed { self.startTour() } } }
     }
 
@@ -333,123 +322,21 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         }
     }
 
-    func pick(_ index: Int) {
-        guard quiz != nil, picked == nil else { return }
-        leaning = nil
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.75)) {
-            picked = index
-        }
-        resize(size)
-    }
-
-    func endQuiz() {
-        if studying { return nextQuestion() }
-        change(mouseInside() ? .home : .closed)
-        quiz = nil
-        picked = nil
-        leaning = nil
-    }
-
-    func endStudy() {
-        change(mouseInside() ? .home : .closed)
-        forgetStudy()
-    }
-
-    private func forgetStudy() {
-        lesson += 1
-        studying = false
-        fetching = false
-        waitingQuizzes = []
-        chapters = []
-        quiz = nil
-        picked = nil
-        leaning = nil
-    }
-
-    private func startStudy(_ text: String, name: String) {
-        forgetStudy()
-        studying = true
-        quizProject = name
-        chapters = Reader.chunks(text, size: 5000).shuffled()
-        chapter = 0
-        asked = []
-        hold = Date().addingTimeInterval(120)
-        change(.quiz)
-        watch()
-        fetchQuestions()
-    }
-
-    private func fetchQuestions() {
-        guard studying, !fetching, !chapters.isEmpty else { return }
-        fetching = true
-        let current = lesson
-        let prompt = Reader.questionPrompt(chapters[chapter % chapters.count], asked: asked)
-        chapter += 1
-        DispatchQueue.global(qos: .userInitiated).async { [folder] in
-            let answer = think(prompt, command: Quiz.command(preferred: .claude, model: "sonnet"), folder: folder)
-            let made = answer.map(Reader.questions) ?? []
-            DispatchQueue.main.async {
-                guard self.lesson == current else { return }
-                self.fetching = false
-                if made.isEmpty, self.quiz == nil {
-                    self.endStudy()
-                    let text = L("No questions came back. Is your AI tool signed in?", "Soru gelmedi. AI aracında oturum açık mı?")
-                    if self.mode == .home { self.notice = text } else { self.show(.note(text)) }
-                    return
-                }
-                self.waitingQuizzes += made
-                self.asked += made.map(\.question)
-                if self.quiz == nil { self.nextQuestion() }
-            }
-        }
-    }
-
-    private func nextQuestion() {
-        hold = Date().addingTimeInterval(120)
-        withAnimation(.easeOut(duration: 0.2)) {
-            picked = nil
-            leaning = nil
-            quiz = waitingQuizzes.isEmpty ? nil : waitingQuizzes.removeFirst()
-        }
-        resize(size)
-        if waitingQuizzes.count < 2 { fetchQuestions() }
-    }
-
     private func hear(_ word: String) {
         if mode == .listen { return obey(word) }
         if mode == .pilot { return steer(word) }
         if mode == .hole {
-            guard let index = LipReader.quiz.firstIndex(of: word), !converting else { return }
+            guard let index = LipReader.answers.firstIndex(of: word), !converting else { return }
             if index == 3, choices.count > 3 { return morePages() }
             return index < 3 ? convert(index) : change(.closed)
-        }
-        guard mode == .quiz, let index = LipReader.quiz.firstIndex(of: word) else { return }
-        if studying, index == 3, quiz == nil || picked != nil { return endStudy() }
-        guard let quiz else { return }
-        hold = max(hold, Date().addingTimeInterval(studying ? 90 : 15))
-        if picked == nil, quiz.options.indices.contains(index) {
-            leaning = index
-            let current = Date()
-            leaned = current
-            later(1.4) {
-                if self.mode == .quiz, self.leaned == current, self.leaning == index { self.pick(index) }
-            }
-        } else if picked == nil, index == 4, let leaning {
-            pick(leaning)
-        } else if picked == nil, index == 3 {
-            endQuiz()
-        } else if picked != nil, index == 4 {
-            endQuiz()
-        } else {
-            lips.miss()
         }
     }
 
     private func obey(_ word: String) {
         hold = Date().addingTimeInterval(20)
-        if word == LipReader.quiz[4] {
+        if word == LipReader.answers[4] {
             if let pending { run(pending) } else { change(.closed) }
-        } else if word == LipReader.quiz[3] {
+        } else if word == LipReader.answers[3] {
             pending = nil
             resize(size)
         } else if let command = commands.first(where: { $0.say == word }) {
@@ -487,7 +374,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
     }
 
     private func steer(_ word: String) {
-        guard let index = LipReader.quiz.firstIndex(of: word) else { return }
+        guard let index = LipReader.answers.firstIndex(of: word) else { return }
         hold = Date().addingTimeInterval(40)
         switch index {
         case 0 where pilot.offer != nil: learn()
@@ -688,7 +575,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         let moves = ["open", "url"].contains(pilot.trail.first?.do ?? "")
         let command = Command(say: name, goal: pilot.goal, steps: pilot.trail, apps: moves || pilot.origin.isEmpty ? nil : [pilot.origin])
         list.removeAll { $0.say == name && $0.steps != nil }
-        let taken = list.contains { $0.say == name } || LipReader.quiz.contains(name)
+        let taken = list.contains { $0.say == name } || LipReader.answers.contains(name)
         guard !taken, command.rehearsal != nil, Command.save(list + [command], to: commandsFile), loadCommands() else {
             pilot.note = L("I could not save this one.", "Bunu kaydedemedim.")
             return
@@ -785,22 +672,10 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         NSWorkspace.shared.open(commandsFile)
     }
 
-    func toggleLips() {
-        if lipsOn {
-            lipsOn = false
-            syncCamera()
-        } else if lips.missing(LipReader.quiz).isEmpty {
-            lipsOn = true
-            syncCamera()
-        } else {
-            trainQuiz()
-        }
-    }
-
-    func trainQuiz() {
+    func trainAnswers() {
         teachingCommands = false
         change(.train)
-        lips.train(LipReader.quiz, among: LipReader.quiz)
+        lips.train(LipReader.answers, among: LipReader.answers)
     }
 
     func trainCommands(all: Bool) {
@@ -818,18 +693,18 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
     func endTraining(use: Bool) {
         change(.closed)
         guard use else { return }
-        if teachingCommands { enableCommands() } else { lipsOn = true }
+        if teachingCommands { enableCommands() }
     }
 
     private func syncCamera() {
         if mode != .hole, !choices.isEmpty { choices = [] }
-        let choosing = mode == .hole && !choices.isEmpty && (lipsOn || commandsOn) && lips.missing(LipReader.quiz).isEmpty
-        if mode == .quiz || choosing { lips.use(LipReader.quiz) }
-        if mode == .pilot { lips.use(LipReader.quiz) }
+        let choosing = mode == .hole && !choices.isEmpty && commandsOn && lips.missing(LipReader.answers).isEmpty
+        if choosing { lips.use(LipReader.answers) }
+        if mode == .pilot { lips.use(LipReader.answers) }
         if mode == .listen { lips.use(knownWords) }
         if mode != .pilot { pilot.stop() }
         if mode != .pilot { steered = false }
-        let needed = mode == .train || mode == .listen || (mode == .pilot && !steered) || choosing || (mode == .quiz && lipsOn)
+        let needed = mode == .train || mode == .listen || (mode == .pilot && !steered) || choosing
         guard needed != filming else { return }
         filming = needed
         if needed { lips.start() } else { lips.stop() }
@@ -889,8 +764,8 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         }
     }
 
-    func refreshPlan() {
-        guard Date().timeIntervalSince(planned) > 300 else { return }
+    func refreshPlan(now: Bool = false) {
+        guard now || Date().timeIntervalSince(planned) > 300 else { return }
         planned = Date()
         DispatchQueue.global(qos: .utility).async {
             let found = Desk.plan()
@@ -992,7 +867,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
             }
             guard ticks == 4 else { return self.dwell(self.mouseOnNotch() ? ticks + 1 : 0) }
             self.hovering = false
-            self.change(self.quiz == nil ? .home : .quiz)
+            self.change(.home)
             self.watch()
         }
     }
@@ -1005,7 +880,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
 
     private func check() {
         later(0.3) {
-            guard self.mode == .home || self.mode == .quiz else {
+            guard self.mode == .home else {
                 self.watching = false
                 return
             }
@@ -1015,13 +890,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
             }
             self.watching = false
             self.change(.closed)
-            if self.studying { self.forgetStudy() }
             self.notice = nil
-            self.leaning = nil
-            if self.picked != nil {
-                self.quiz = nil
-                self.picked = nil
-            }
         }
     }
 
@@ -1088,18 +957,12 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         let spare = folder.appendingPathComponent("converted")
         let name = first.deletingPathExtension().lastPathComponent
         converting = true
-        stage = target == .study ? L("Reading…", "Okuyorum…") : L("Working…", "Hazırlıyorum…")
+        stage = L("Working…", "Hazırlıyorum…")
         outcome = nil
         hold = Date().addingTimeInterval(12)
         DispatchQueue.global(qos: .userInitiated).async { [folder] in
-            if target == .study || target == .translate {
+            if target == .translate {
                 let text = Convert.words(in: first)
-                if target == .study {
-                    return DispatchQueue.main.async {
-                        self.converting = false
-                        if let text, text.count > 200, self.mode == .hole { self.startStudy(text, name: name) } else { self.finish([], target) }
-                    }
-                }
                 guard let text, text.count <= 200_000 else {
                     return DispatchQueue.main.async { self.finish([], target, long: text != nil) }
                 }
@@ -1128,7 +991,6 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
             switch target {
             case .shrink: text = L("It is already as small as I can make it.", "Bundan daha küçük yapamadım.")
             case .gif: text = L("That did not work. A GIF can be two minutes at most.", "Olmadı. GIF en fazla iki dakika olabilir.")
-            case .study: text = L("There is not enough text in it for questions.", "İçinde soru soracak kadar yazı yok.")
             case .translate: text = L("The translation failed. Is your AI tool signed in?", "Çeviri olmadı. AI aracında oturum açık mı?")
             default: text = L("That did not work. The file may be locked, empty or need another app.", "Olmadı. Dosya kilitli ya da boş olabilir, belki başka bir uygulama gerekiyor.")
             }
@@ -1144,43 +1006,16 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         refreshMarket()
     }
 
-    func editMarket() {
-        assets = Market.load(from: marketFile, turkish: turkish)
+    func readAssets() { assets = Market.load(from: marketFile, turkish: turkish) }
+
+    /// The person has changed the list in the settings.
+    func keepAssets(_ list: [Asset]) {
+        assets = list
         quoted = nil
-        NSWorkspace.shared.open(marketFile)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+        try? encoder.encode(list).write(to: marketFile, options: .atomic)
     }
-
-    private func refreshMarket() {
-        guard marketOn, mode == .home else { return }
-        if let quoted, Date().timeIntervalSince(quoted) < 60 { return }
-        assets = Market.load(from: marketFile, turkish: turkish)
-        quoted = Date()
-        Market.fetch(assets) { found in
-            self.quoteFailed = found.isEmpty
-            if !found.isEmpty { self.quotes = found }
-            if self.mode == .home { self.resize(self.size) }
-        }
-        later(62) { self.refreshMarket() }
-    }
-
-    private func convertSelection() {
-        DispatchQueue.global(qos: .userInitiated).async {
-            let files = Convert.finderSelection()
-            DispatchQueue.main.async {
-                guard self.mode == .listen else { return }
-                guard !Choices.all(for: files, turkish: turkish).isEmpty else {
-                    self.notice = L("Select a PDF, document or picture in Finder first.", "Önce Finder'da bir PDF, belge ya da resim seç.")
-                    return
-                }
-                self.dragIn()
-                self.copied = false
-                self.swallowed = Date()
-                self.offer(files)
-            }
-        }
-    }
-
-    static let jobs = 5
 
     func copyResume(_ session: Session) {
         copy(session.resume)

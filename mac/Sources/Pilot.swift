@@ -12,7 +12,6 @@ final class Pilot: ObservableObject {
     var alive: () -> Void = {}
     var news: (PilotNews) -> Void = { _ in }
     var coding: () -> String = { "" }
-    var strongest: () -> Bool = { false }
 
     private let folder: URL
     private let eyes = Eyes()
@@ -114,12 +113,11 @@ final class Pilot: ObservableObject {
         let done = done
         let rejected = rejected
         let coding = coding()
-        let model = strongest() ? "opus" : "sonnet"
         queue.async {
             guard self.eyes.look() else { return self.fail(current) }
             let scene = self.eyes.scene
             let prompt = Plan.prompt(goal: goal, scene: scene, done: done, rejected: rejected, coding: coding, language: self.tongue ? "Turkish" : "English")
-            let answer = think(prompt, command: Quiz.command(preferred: .claude, model: model), folder: self.folder)
+            let answer = think(prompt, command: Brain.command(preferred: .claude, model: "sonnet"), folder: self.folder)
             guard let plan = answer.flatMap({ Plan.parse($0, scene: scene) }) else { return self.fail(current) }
             DispatchQueue.main.async {
                 guard self.turn == current else { return }

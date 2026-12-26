@@ -216,33 +216,54 @@ extension Store {
     /// Kavra --update takes the newest version without a question.
     static let atOnce = "--update"
 
-    /// Asks GitHub when Kavra starts and twice a day after that.
+    /// Asks GitHub when Kavra starts and every 6 hours after that. It goes by the clock on the wall, because a sleeping Mac stops every timer.
+    func keepLooking() {
+        if Date().timeIntervalSince(updateLooked) > 6 * 3600 { lookForUpdate() }
+        later(600) { self.keepLooking() }
+    }
+
+    /// The network needs a moment after the Mac wakes up.
+    func woke() {
+        later(20) { if Date().timeIntervalSince(self.updateLooked) > 6 * 3600 { self.lookForUpdate() } }
+    }
+
     func lookForUpdate(asked: Bool = false) {
-        if updatesOn || asked {
-            let place = UserDefaults.standard.string(forKey: "releases").flatMap(URL.init(string:)) ?? Release.place
-            Updater.look(at: place) { found in
-                guard let found else {
-                    if asked { self.show(.note(L("I could not ask GitHub", "GitHub'a soramadım"))) }
-                    return
-                }
-                guard found.newer(than: Updater.version) else {
-                    if asked { self.show(.note(L("Kavra is up to date", "Kavra güncel"))) }
-                    return
-                }
-                guard asked || UserDefaults.standard.string(forKey: Self.skipped) != found.version else { return }
-                self.release = found
-                if CommandLine.arguments.contains(Self.atOnce) { return self.update() }
-                self.offerUpdate(tries: asked ? 1 : 40)
+        guard updatesOn || asked else { return }
+        if asked { updateNote = L("Looking…", "Bakıyorum…") }
+        let place = UserDefaults.standard.string(forKey: "releases").flatMap(URL.init(string:)) ?? Release.place
+        Updater.look(at: place) { found in
+            guard let found else {
+                if asked { self.updateNote = L("I could not ask GitHub. Is there internet?", "GitHub'a soramadım. İnternet var mı?") }
+                return
             }
+            self.updateLooked = Date()
+            guard found.newer(than: Updater.version) else {
+                self.updateNote = L("Kavra is up to date.", "Kavra güncel.")
+                return
+            }
+            self.updateNote = L("Version \(found.version) is ready.", "\(found.version) sürümü hazır.")
+            self.release = found
+            if CommandLine.arguments.contains(Self.atOnce) { return self.update() }
+            if !asked {
+                guard UserDefaults.standard.string(forKey: Self.skipped) != found.version else { return }
+                // Whoever pressed Later is asked again a day after.
+                if let old = self.updateOffered, old.version == found.version, Date().timeIntervalSince(old.date) < 86_400 { return }
+            }
+            self.offerUpdate(tries: asked ? 1 : 40)
         }
-        if !asked { later(43_200) { self.lookForUpdate() } }
     }
 
     /// Waits until the notch is free, so that it does not interrupt anything.
     private func offerUpdate(tries: Int) {
-        if mode == .closed || mode == .home || tries == 1 { return change(.news) }
+        guard let release else { return }
+        if mode == .closed || mode == .home || tries == 1 {
+            updateOffered = (release.version, Date())
+            return change(.news)
+        }
         if tries > 1 { later(15) { self.offerUpdate(tries: tries - 1) } }
     }
+
+    func showNews() { if release != nil { change(.news) } }
 
     func skipUpdate() {
         UserDefaults.standard.set(release?.version, forKey: Self.skipped)
