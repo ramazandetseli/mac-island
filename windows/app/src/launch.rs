@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, VIRTUAL_KEY, VK_CONTROL, VK_DOWN, VK_LEFT, VK_LWIN, VK_MENU, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_TAB, VK_UP};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_DOWN, VK_LEFT, VK_LWIN, VK_MENU, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_TAB, VK_UP};
 use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
 use windows::Win32::UI::WindowsAndMessaging::{CallNextHookEx, GetMessageW, PostMessageW, SetWindowsHookExW, KBDLLHOOKSTRUCT, MSG, WH_KEYBOARD_LL, SetTimer, UnhookWindowsHookEx, WM_KEYDOWN, WM_SYSKEYDOWN, WM_TIMER};
 
@@ -641,6 +641,20 @@ pub fn replace(front: HWND) {
     unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(front, Some(&mut id)) };
     let program = shell::file_of(id).unwrap_or_default().to_lowercase();
     if ["startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe", "searchui.exe"].iter().any(|name| program.ends_with(name)) {
+        // Once is enough. If the menu will not go, it is better left alone than flickering.
+        static LAST: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+        if lock(&LAST).replace(Instant::now()).is_some_and(|time| time.elapsed() < Duration::from_secs(2)) {
+            return;
+        }
+        // The same key sends the menu away again. Only then does Windows give the keyboard to somebody else.
+        let press = |flags: KEYBD_EVENT_FLAGS| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_LWIN, wScan: 0x5b, dwFlags: KEYEVENTF_EXTENDEDKEY | flags, dwExtraInfo: OURS, ..Default::default() } } };
+        unsafe { SendInput(&[press(KEYBD_EVENT_FLAGS(0)), press(KEYEVENTF_KEYUP)], std::mem::size_of::<INPUT>() as i32) };
+        for _ in 0..30 {
+            std::thread::sleep(Duration::from_millis(30));
+            if shell::front() != front {
+                break;
+            }
+        }
         let _ = unsafe { PostMessageW(Some(HWND(KAVRA.bar.load(Relaxed) as *mut _)), LAUNCH, WPARAM(1), LPARAM(0)) };
     }
 }

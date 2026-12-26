@@ -1009,6 +1009,10 @@ impl Bar {
                 return;
             }
         }
+        // Over a program that runs as administrator the search may open without the keyboard. A click on it brings that.
+        if matches!(under, Under::Launch(_)) && shell::front() != self.window {
+            shell::focus(self.window.0 as isize);
+        }
         if let Under::Quick(Some(at)) = under {
             if self.grab(at, x) {
                 unsafe { SetCapture(self.window) };
