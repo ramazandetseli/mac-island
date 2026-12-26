@@ -20,6 +20,8 @@ Kavra is free and not signed with a paid developer account, so both systems ask 
 - **Windows:** in the blue SmartScreen window press **More info**, then **Run anyway**.
 - **Mac:** drag Kavra onto Applications and open it. Then go to System Settings, Privacy & Security, and press **Open Anyway**.
 
+When there is a new version, Kavra says what is new in it and installs it if you press **Update**. You can skip a version, or turn this off.
+
 The files are built on GitHub from this code; you can see each build under [Actions](https://github.com/ramazandetseli/mac-island/actions). The interface is in English or Turkish, depending on your system.
 
 ## What it does
@@ -73,7 +75,7 @@ The Mac app does more: start a coding job from your phone and watch the screen l
 
 ## Your data
 
-Kavra has no server and no account, and it sends nothing about you anywhere. Token counts come from the logs the tools keep on your own computer. What is left of the Claude limit comes from Claude Code's own `/usage` command, which asks Anthropic and does not use a model. The picture of your week holds numbers and tool names, no projects and no prompts. Features that do use the internet, such as phone control on the Mac, are off until you turn them on; the [Mac guide](mac/README.md#privacy) lists them.
+Kavra has no server and no account, and it sends nothing about you anywhere. Token counts come from the logs the tools keep on your own computer. What is left of the Claude limit comes from Claude Code's own `/usage` command, which asks Anthropic and does not use a model. The picture of your week holds numbers and tool names, no projects and no prompts. Features that do use the internet, such as phone control on the Mac, are off until you turn them on. The one exception: Kavra asks GitHub twice a day whether there is a new version, and you can turn that off too. The [Mac guide](mac/README.md#privacy) lists them all.
 
 ## Build it yourself
 

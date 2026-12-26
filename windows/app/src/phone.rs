@@ -318,9 +318,8 @@ pub fn saw(old: &Facts, new: &Facts) {
     for left in &new.lefts {
         let before = old.lefts.iter().find(|before| before.tool == left.tool).and_then(|before| before.least(now));
         if let (Some(before), Some(least)) = (before, left.least(now)) {
-            if let Some(line) = [10u8, 25].into_iter().find(|line| least <= *line && before > *line) {
+            if [10u8, 25].into_iter().any(|line| least <= line && before > line) {
                 let share = words::percent(least);
-                let _ = line;
                 news.push(l(format!("{} limit: {share} left", left.tool), format!("{} limiti azaldı, kalan: {share}", left.tool)));
             }
         }
