@@ -67,6 +67,20 @@ jobs:
         with:
           name: windows
           path: windows/Kavra-windows.exe
+      - name: A speaker to try, on this branch only
+        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        continue-on-error: true
+        run: |
+          Start-Service audiosrv
+          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip -OutFile cable.zip
+          "::notice title=cable::" + (Get-FileHash cable.zip).Hash
+          Expand-Archive cable.zip cable
+          (Get-AuthenticodeSignature cable/vbaudio_cable64_win7.cat).SignerCertificate | Export-Certificate -FilePath vb.cer | Out-Null
+          Import-Certificate -FilePath vb.cer -CertStoreLocation Cert:/LocalMachine/TrustedPublisher | Out-Null
+          Start-Process -Wait cable/VBCABLE_Setup_x64.exe "-i","-h"
+          Start-Sleep 5; Restart-Service audiosrv -Force
+          "::notice title=sound::" + ((Get-CimInstance Win32_SoundDevice).Name -join ", ")
       - name: Use it on a real desktop
         run: |
           cd check
