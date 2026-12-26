@@ -59,6 +59,8 @@ pub struct Settings {
     pub tour: u32,
     /// Say when there is a new version.
     pub updates: bool,
+    /// Counts this computer once a day, without saying which one it is.
+    pub count: bool,
     /// The version that the person does not want.
     pub skipped: String,
     /// Grows when a new version has to change what an older one saved.
@@ -101,6 +103,7 @@ impl Default for Settings {
             welcome: true,
             tour: 0,
             updates: true,
+            count: true,
             skipped: String::new(),
             edition: 0,
             pins: None,

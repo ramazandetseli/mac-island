@@ -107,4 +107,5 @@ if (windows) {
   await ask({ data: pressed("Close it") }, one => one.method === "editMessageText" && one.body.text.includes("is closed"), "it can be closed from the phone")
   say(await fetch(link).then(() => false, () => true), "and then the way in is gone"); await browser.close()
 }
+{ const boss = { id: 77, first_name: "Boss", language_code: "en" }; await tell(boss, { text: "/owner" }); await tell(boss, { text: "/stats" }); const numbers = last("sendMessage").body.text; say(/Today: 1 \((Mac|Windows) 1\)/.test(numbers), "this computer was counted once: " + numbers.split("\n")[2]) }
 app.kill(); await end()

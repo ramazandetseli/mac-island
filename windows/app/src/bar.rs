@@ -209,6 +209,8 @@ pub enum Act {
     Claude,
     /// Never offer that again.
     NoClaude,
+    /// The form for ideas and bug reports, in the settings.
+    Word,
     Quit,
 }
 
@@ -1215,6 +1217,7 @@ impl Bar {
             if phone::relay().is_some() {
                 all.push(Some((if phone::connected() { l("Phone connection…", "Telefon bağlantısı…") } else { l("Connect my phone…", "Telefonumu bağla…") }.into(), Act::Connection)));
             }
+            all.push(Some((l("Send an idea or a bug…", "Öneri ya da hata yaz…").into(), Act::Word)));
             all.push(Some((l("Show me around", "Turu tekrar göster").into(), Act::Tour)));
             all.push(Some((l("Settings", "Ayarlar").into(), Act::Settings)));
             all.push(Some((l("Quit Kavra", "Kavra'yı kapat").into(), Act::Quit)));
@@ -1488,6 +1491,7 @@ impl Bar {
             }
             Act::Tour => crate::change(|settings| settings.tour = 1),
             Act::Connection => settings_window(Some("phone")),
+            Act::Word => settings_window(Some("word")),
             Act::Flip(name) => {
                 let mut on = false;
                 crate::change(|settings| {

@@ -5,7 +5,7 @@ import SwiftUI
 /// Everything that can be changed, in one window. The menu beside the clock only has what is needed at once.
 struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
-        case notch, tools, phone, voice, taps, general
+        case notch, tools, phone, voice, taps, word, general
 
         var id: String { rawValue }
 
@@ -16,6 +16,7 @@ struct SettingsView: View {
             case .phone: return L("Phone", "Telefon")
             case .voice: return L("Lips and whispers", "Dudak ve fısıltı")
             case .taps: return L("Taps", "Vuruşlar")
+            case .word: return L("Write to us", "Bize yaz")
             case .general: return L("General", "Genel")
             }
         }
@@ -27,6 +28,7 @@ struct SettingsView: View {
             case .phone: return "iphone"
             case .voice: return "mouth"
             case .taps: return "hand.tap"
+            case .word: return "bubble.left"
             case .general: return "gearshape"
             }
         }
@@ -92,6 +94,7 @@ struct SettingsView: View {
         case .phone: PhonePage(store: store)
         case .voice: VoicePage(store: store)
         case .taps: TapsPage(store: store)
+        case .word: WordPage(store: store)
         case .general: GeneralPage(store: store)
         }
     }
@@ -151,7 +154,7 @@ private struct Flip: View {
     }
 }
 
-private struct Pick: View {
+struct Pick: View {
     var all: [(String, Bool, () -> Void)]
 
     var body: some View {
@@ -389,6 +392,9 @@ private struct GeneralPage: View {
         }
         Setting(title: L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), note: L("Kavra looks every hour and when the Mac wakes up.", "Kavra saatte bir ve Mac uyanınca bakar.")) {
             Flip(title: L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), on: store.updatesOn) { store.updatesOn.toggle() }
+        }
+        Setting(title: L("Count me in", "Kullananlar arasında say"), note: L("Once a day Kavra tells its server that one more computer uses it, with the version and that it is a Mac. No name, no number, nothing about you.", "Kavra günde bir kez sunucusuna bir bilgisayarın daha onu kullandığını söyler. Sürüm ve Mac olduğu gider. Ad, numara ya da seninle ilgili bir şey gitmez.")) {
+            Flip(title: L("Count me in", "Kullananlar arasında say"), on: store.counted) { store.counted.toggle() }
         }
         Setting(title: L("Version ", "Sürüm ") + Updater.version, note: store.updateNote) {
             Button(L("Look now", "Şimdi bak")) { store.lookForUpdate(asked: true) }.buttonStyle(Pill(strong: false))

@@ -59,6 +59,7 @@ pub fn watch() {
                 }
             }
         }
+        crate::alive::count();
         park_timeout(Duration::from_secs(300));
     }
 }

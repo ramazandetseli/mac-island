@@ -232,6 +232,6 @@ enum Danger: String {
             let found = all(tool: one[0], detail: one[1], at: place)
             return found.map(\.risk.rawValue).joined(separator: " ") == one[2] ? nil : "\(one[1]): \(found), not \(one[2])"
         }
-        return wrong.isEmpty ? "ALL OK \(cases.count)" : wrong.joined(separator: "\n")
+        return wrong.isEmpty ? "ALL OK \(cases.count), days \(Alive.trial)" : wrong.joined(separator: "\n")
     }
 }

@@ -82,7 +82,7 @@ await tell(ann, { data: lock.callback_data }); say(sent.text.includes("✓ Jobs"
 await pc.state("windows", { ...full, live_screen_view: "unsupported", selfie: "unsupported" }); await pc.ask("call/sendMessage", { text: "On" }); say(keys(last("sendMessage").body.reply_markup).includes("Photo of the screen"), "what opens on the computer opens in the bot")
 await tell(ann, { text: "/language" }); await tell(ann, { data: "~lang:tr" }); sent = last("sendMessage").body
 say(keys(sent.reply_markup).includes("🔒 Canlı ekran") && sent.text.includes("Türkçe") && await until(() => mac.news.at(-1).language === "tr" && pc.news.at(-1).language === "tr"), "the language changes, and every computer hears it")
-say(last("setMyCommands").body.scope.chat_id === 11 && last("setMyCommands").body.commands.at(-1).command === "dil", "the commands too, only for this person")
+say(last("setMyCommands").body.scope.chat_id === 11 && last("setMyCommands").body.commands.map(one => one.command).join() === "menu,is,ozellikler,pc,dil,oneri", "the commands too, only for this person")
 await tell(ann, { text: "Live screen" }); say(last("sendMessage").body.text.includes("sadece Mac"), "a button in the old language still works")
 await tell(can, { text: "Karnem" }); await until(() => other.got().at(-1).update.message.text === "Karnem"); say(!("feature" in other.got().at(-1)), "an old Kavra gets everything as before")
 say(last("sendMessage").body.text.includes("eski sürüm"), "and its person hears that it is old")
@@ -97,4 +97,21 @@ await tell(ann, { text: "twice", update: 5000 }); await tell(ann, { text: "twice
 await nap(100); say(pc.got().length === 2, "what Telegram says twice is done once")
 await pc.ask("forget"); await tell(ann, { text: "hi" }); say(last("sendMessage").body.text.includes("no computer yet"), "after the last one nothing is left")
 say(!JSON.stringify([mac.news, pc.news, other.news]).includes(KEY), "no computer ever sees the bot's key")
+
+// how many use it, and what they say
+const boss = { id: 77, first_name: "Boss", language_code: "tr" }, eve = { id: 33, first_name: "Eve", username: "eve", language_code: "en" }
+const post = (door, body) => fetch(`${base}/${door}`, { method: "POST", body: JSON.stringify(body) })
+said.length = 0; say((await post("word", { kind: "bug", text: "It stops", os: "windows", version: "0.28.0", log: "panic\nhere" })).status === 200 && !last("sendMessage"), "without an owner a report waits")
+await tell(eve, { text: "/owner" }); say(/code of this Telegram account: [\w-]{20}/.test(last("sendMessage").body.text), "anybody can see the own code"); await tell(eve, { text: "/stats" }); say(!said.some(one => one.body.text?.includes("People who use")), "but only the owner sees the numbers")
+said.length = 0; await tell(boss, { text: "/sahip" }); await until(() => said.filter(one => one.method === "sendMessage").length === 2); say(said.some(one => one.body.text?.includes("Bu bot senin")) && last("sendMessage").body.chat_id === 77 && /Hata bildirimi\nWindows 0\.28\.0\n\nIt stops\n\nKayıtların sonu:\npanic\nhere/.test(last("sendMessage").body.text), "the owner is known and gets what has waited")
+const counts = [{ os: "mac", version: "0.28.0", week: true, month: true, first: true }, { os: "windows", version: "0.28.0", week: true, month: true }, { os: "windows", version: "0.28.1" }]
+say((await Promise.all(counts.map(one => post("alive", one)))).every(one => one.status === 200), "computers are counted"); say((await post("alive", { os: "toaster", version: "1.0.0" })).status === 400 && (await post("alive", { os: "mac", version: "<b>" })).status === 400, "nonsense is not")
+await tell(boss, { text: "/istatistik" }); const numbers = last("sendMessage").body.text
+say(numbers.includes("Bugün: 3 (Mac 1, Windows 2)") && numbers.includes("Bu hafta: 2 (Mac 1, Windows 1), geçen hafta 0") && numbers.includes("Bu ay yeni: 1") && numbers.includes("Son 7 gün: 0 0 0 0 0 0 3") && numbers.includes("İndirme: 12 (Mac 4, Windows 8)"), "the owner sees the numbers: " + numbers.split("\n").slice(2, 9).join(" | "))
+await tell(eve, { text: "/feedback" }); say(last("sendMessage").body.reply_markup.force_reply && last("sendMessage").body.chat_id === 33, "the bot asks for the idea"); const question = last("sendMessage").body.text
+said.length = 0; await tell(eve, { text: "Make it blue", reply_to_message: { message_id: 1, text: question, from: { is_bot: true } } }); const passed = said.find(one => one.body.chat_id === 77); say(passed?.body.text.includes("Öneri\nEve @eve\n\nMake it blue") && last("sendMessage").body.text.includes("passed it on"), "and passes it on")
+const about2 = stage.message - 1; await tell(boss, { text: "Good idea", reply_to_message: { message_id: about2, text: "x" } }); say(said.some(one => one.body.chat_id === 33 && one.body.text.includes("Good idea")), "the owner can answer"); said.length = 0
+await tell(eve, { text: "Good idea", reply_to_message: { message_id: about2, text: "x" } }); say(!said.some(one => one.body.chat_id !== 33), "nobody else can write to people")
+await tell(eve, { text: "/bug It crashed" }); say(said.some(one => one.body.chat_id === 77 && one.body.text.includes("Hata bildirimi")), "a bug in one line"); say((await post("word", { text: "x" })).status === 400, "an empty word goes nowhere")
+
 await end()

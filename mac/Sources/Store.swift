@@ -71,6 +71,9 @@ final class Store: ObservableObject {
     static let pairNow = "--pair"
     @Published var loading: Double?
     let updater = Updater()
+    @Published var counted = UserDefaults.standard.object(forKey: "count") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(counted, forKey: "count") }
+    }
     @Published var updatesOn = UserDefaults.standard.object(forKey: "updates") as? Bool ?? true {
         didSet { UserDefaults.standard.set(updatesOn, forKey: "updates") }
     }

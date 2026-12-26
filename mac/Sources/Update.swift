@@ -219,6 +219,7 @@ extension Store {
     /// Asks GitHub when Kavra starts and every hour after that. It goes by the clock on the wall, because a sleeping Mac stops every timer.
     func keepLooking() {
         if Date().timeIntervalSince(updateLooked) > Self.pause { lookForUpdate() }
+        if counted { Alive.count() }
         later(min(300, Self.pause)) { self.keepLooking() }
     }
 

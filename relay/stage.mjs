@@ -1,5 +1,6 @@
 // A small Telegram and the real relay on this computer, for the tests.
 import { createServer } from "node:http"
+import { createHash } from "node:crypto"
 import { createTestHarness } from "wrangler"
 
 export const KEY = "123456789:abcdefghijklmnopqrstuvwxyzABCDEFGHI"
@@ -13,6 +14,7 @@ const server = createServer(async (request, answer) => {
   const parts = []; for await (const part of request) parts.push(part)
   const raw = Buffer.concat(parts), [, bot, method] = request.url.split("/"), send = result => answer.end(JSON.stringify({ ok: true, result }))
   if (request.url === `/file/bot${KEY}/voice/a%20b.oga`) return answer.end("a voice")
+  if (request.url === "/releases") return answer.end(JSON.stringify([{ assets: [{ name: "Kavra-mac.dmg", download_count: 4 }, { name: "Kavra-windows.exe", download_count: 7 }] }, { assets: [{ name: "Kavra-windows.exe", download_count: 1 }] }]))
   if (bot !== "bot" + KEY) { answer.statusCode = 401; return answer.end('{"ok":false,"error_code":401}') }
   const type = request.headers["content-type"] ?? "", body = type.startsWith("application/json") ? JSON.parse(raw) : raw.toString("latin1")
   said.push({ method, body, type })
@@ -28,7 +30,9 @@ const server = createServer(async (request, answer) => {
 }).listen(0, "127.0.0.1")
 await new Promise(done => server.on("listening", done))
 
-export const relay = createTestHarness({ workers: [{ configPath: new URL("./wrangler.jsonc", import.meta.url), vars: { TELEGRAM: `http://127.0.0.1:${server.address().port}` }, secrets: { BOT_KEY: KEY } }] })
+/// The person 77 runs this bot.
+const ownerCode = chat => createHash("sha256").update(`kavra owner ${KEY} ${chat}`).digest("base64url").slice(0, 20)
+export const relay = createTestHarness({ workers: [{ configPath: new URL("./wrangler.jsonc", import.meta.url), vars: { TELEGRAM: `http://127.0.0.1:${server.address().port}`, GITHUB: `http://127.0.0.1:${server.address().port}/releases`, OWNER: ownerCode(77) }, secrets: { BOT_KEY: KEY } }] })
 export const base = (await relay.listen()).url.origin
 
 let count = 1000

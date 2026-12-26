@@ -28,7 +28,8 @@ writeFileSync(join(home, "bin/claude.cmd"), "@echo Current session: 12%% used, r
 const claude = join(home, ".claude/settings.json"); writeFileSync(claude, '{"model":"opus"}')
 const env = { ...process.env, KAVRA_HOME: home, USERPROFILE: home, PATH: join(home, "bin") + ";" + process.env.PATH, KAVRA_CHECK_PORT: "9333", KAVRA_BATTERY: "80+", KAVRA_AIR: "Ev|Okul|Komsu|Kafe|eduroam", KAVRA_RELEASES: "http://127.0.0.1:9444/latest", KAVRA_RELAY: "http://127.0.0.1:9445" }
 // a server for the phone that only gives links
-createServer((ask, answer) => answer.end(JSON.stringify({ ok: true, result: { link: "https://t.me/KavraTestBot?start=" + "k".repeat(48), bot: "KavraTestBot", id: 1 } }))).listen(9445, "127.0.0.1")
+const heard = []
+createServer(async (ask, answer) => { const parts = []; for await (const part of ask) parts.push(part); if (["/alive", "/word"].includes(ask.url)) heard.push([ask.url, JSON.parse(Buffer.concat(parts)), ask.headers.authorization]); answer.end(JSON.stringify({ ok: true, result: { link: "https://t.me/KavraTestBot?start=" + "k".repeat(48), bot: "KavraTestBot", id: 1 } })) }).listen(9445, "127.0.0.1")
 // a small GitHub with a newer version, whose file is first a wrong one
 const installer = readFileSync(join(here, "../Kavra-windows.exe")), digest = createHash("sha256").update(installer).digest("hex")
 let newer = false, right = false
@@ -178,6 +179,11 @@ await page.evaluate(key => invoke("pin", { key, on: false }), extra.key); await 
 await page.getByRole("tab", { name: "Phone" }).click(); await nap(600); photo("9-phone.png")
 await page.getByRole("button", { name: "Connect" }).click(); await until(() => page.locator("svg.code path").count(), "a code for the phone comes"); await nap(500); photo("9-phone-code.png")
 say(existsSync(join(folder, "phone.json")), "it is kept"); await page.getByRole("button", { name: "Cancel" }).click(); await until(() => !existsSync(join(folder, "phone.json")), "and forgotten")
+
+// the count and a word to whoever builds Kavra
+{ const counts = heard.filter(([door]) => door === "/alive"); say(counts.length === 1 && Object.keys(counts[0][1]).sort().join() === "first,month,os,version,week" && counts[0][1].os === "windows" && !counts[0][2], "it is counted once, and says nothing about the person: " + JSON.stringify(counts.map(one => one[1]))) }
+await page.getByRole("tab", { name: "Write to us" }).click(); await page.getByRole("button", { name: "A bug" }).click(); await page.getByLabel("Your message").fill("The bar went away"); await page.getByLabel("Add the end of the log").check(); await until(async () => !(await page.locator("pre.log").getAttribute("hidden")), "the log can be read before it goes"); await nap(400); photo("9-word.png")
+await page.getByRole("button", { name: "Send" }).click(); await until(() => page.getByText("it has arrived").count(), "a word is sent"); { const sent = heard.find(([door]) => door === "/word")?.[1]; say(sent?.kind === "bug" && sent.text === "The bar went away" && !JSON.stringify(sent).toLowerCase().includes("runneradmin"), "with what was written: " + JSON.stringify(sent)) }
 
 // a job ends
 const jobs = join(home, ".claude/projects/magaza/b.jsonl"), told = (type, time, message) => line(type, time, message).replace('"sessionId":"a"', '"sessionId":"b"')

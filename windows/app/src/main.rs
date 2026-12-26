@@ -24,6 +24,7 @@ mod touch;
 mod tunnel;
 mod tray;
 mod air;
+mod alive;
 mod quick;
 mod sound;
 mod update;

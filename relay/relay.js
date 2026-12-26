@@ -1,7 +1,9 @@
 // One Telegram bot for everybody who uses Kavra. It carries each person's messages to that person's own computers, and only there.
-// Nothing that people write is stored or logged. What is kept: which chat belongs to which computer, the computer's name, what it can do, and the person's language.
+// What people write to their computers is not stored or logged. What is kept: which chat belongs to which computer, the computer's name, what it can do, and the person's language.
+// Besides that it counts how many computers use Kavra, without knowing which (board.js), and passes on ideas and bug reports.
 import { DurableObject } from "cloudflare:workers"
 import picture from "./profile.jpg"
+import { Board, statistics, word, written } from "./board.js"
 import { features, find, keyboard, languages, named, open, pressed, say, tidy, why } from "./features.js"
 
 const MINUTES = 60_000, CODE = 10 * MINUTES
@@ -30,6 +32,8 @@ async function telegram(env, method, body) {
   } catch { return no(502, "Telegram did not answer") }
 }
 const result = async answer => { const said = await answer.json().catch(() => null); return said?.ok ? said.result : null }
+
+export { Board }
 
 // ---- one computer
 
@@ -141,6 +145,8 @@ export class Person extends DurableObject {
   async count() { return (await this.all()).length }
 
   room(one) { return this.env.COMPUTER.get(this.env.COMPUTER.idFromName(one.room)) }
+
+  async chosen() { return !!await this.ctx.storage.get("language") }
 
   /// The person's language: what they chose, or what Telegram said first.
   async speaks(first) {
@@ -329,6 +335,64 @@ async function download(env, id) {
   return new Response(found.body, { headers: { "Content-Type": "application/octet-stream", "X-Name": encodeURIComponent(about.file_path.split("/").pop()) } })
 }
 
+// ---- everybody together
+
+const board = env => env.BOARD.get(env.BOARD.idFromName("board"))
+/// Whoever runs this bot is known by a code that only this server can make from the person's number.
+const ownerCode = async (env, chat) => (await hash(`kavra owner ${env.BOT_KEY} ${chat}`)).slice(0, 20)
+
+/// Passes on what somebody has written. Without an owner it waits.
+async function deliver(env, note, from) {
+  const owner = await board(env).owner()
+  if (!owner) return board(env).wait({ note, from })
+  const language = await board(env).speech()
+  const text = written(note, language) + (from ? "\n\n" + say(language, "Reply to this message to answer.", "Cevap vermek için bu mesajı yanıtla.") : "")
+  const sent = await result(await telegram(env, "sendMessage", { chat_id: owner, text, link_preview_options: { is_disabled: true } }))
+  if (!sent) return board(env).wait({ note, from })
+  if (from) await board(env).remember(sent.message_id, from.chat, from.language)
+}
+
+const prompts = ["Write your idea or the bug here, as a reply to this message.", "Önerini ya da gördüğün hatayı bu mesajı yanıtlayarak yaz."]
+
+/// The commands that need no computer. Says whether it was one of them.
+async function together(env, message, from) {
+  const text = message.text?.trim() ?? "", [first, rest] = [text.split(/\s/, 1)[0].toLowerCase(), text.replace(/^\S+\s*/, "")], reply = message.reply_to_message
+  const answer = async (body, more) => { await telegram(env, "sendMessage", { chat_id: from.id, ...typeof body === "string" ? { text: body } : body, ...more }); return true }
+  const language = async () => { const person = env.PERSON.get(env.PERSON.idFromName(String(from.id))); return await person.chosen() ? person.speaks() : guess(from) }
+  const mine = async () => { const code = await ownerCode(env, from.id); return !!env.OWNER && await same(code, env.OWNER) }
+
+  if (["/owner", "/sahip"].includes(first)) {
+    const code = await ownerCode(env, from.id)
+    if (!await mine()) return answer(say(await language(), `The code of this Telegram account: ${code}\nIt opens nothing by itself. Only whoever builds Kavra can use it.`, `Bu Telegram hesabının kodu: ${code}\nTek başına bir işe yaramaz. Sadece Kavra'yı geliştirenin işine yarar.`))
+    const waiting = await board(env).claim(from.id, await language())
+    await answer(say(await language(), "This is your bot. /stats shows how many people use Kavra, and what they write comes here.", "Bu bot senin. /istatistik kaç kişinin kullandığını gösterir, yazılanlar da buraya gelir."))
+    for (const one of waiting) await deliver(env, one.note, one.from)
+    return true
+  }
+  if (["/stats", "/istatistik"].includes(first) && await mine()) {
+    for (const one of await board(env).claim(from.id, await language())) await deliver(env, one.note, one.from)
+    return answer(await statistics(env, board(env), await language()))
+  }
+  if (reply && text && await board(env).owner() === from.id) {
+    const writer = await board(env).writer(reply.message_id)
+    if (writer) {
+      const sent = await result(await telegram(env, "sendMessage", { chat_id: writer.chat, text: say(writer.language, "From the person who builds Kavra:", "Kavra'yı geliştirenden:") + "\n\n" + text.slice(0, 3500) }))
+      return answer(sent ? say(await language(), "Sent.", "Gönderdim.") : say(await language(), "This person no longer takes messages.", "Bu kişiye artık mesaj gitmiyor."))
+    }
+  }
+  const asked = reply?.from?.is_bot !== false && prompts.some(prompt => reply?.text?.startsWith(prompt))
+  if (asked || ["/feedback", "/oneri", "/öneri", "/bug", "/hata"].includes(first)) {
+    const speech = await language(), own = asked ? text : rest
+    if (own.length < 3) return answer(say(speech, ...prompts) + "\n" + say(speech, "Your Telegram name goes with it, so that you can get an answer.", "Cevap alabilesin diye Telegram adın da gider."), { reply_markup: { force_reply: true, selective: true } })
+    if (env.FEW && !(await env.FEW.limit({ key: "word " + from.id })).success) return answer(say(speech, "That was a lot at once. Try again in a minute.", "Çok hızlı oldu. Bir dakika sonra yeniden dene."))
+    const name = clean([from.first_name, from.last_name].filter(Boolean).join(" "), 60) + (from.username ? " @" + clean(from.username, 32) : "")
+    const note = word({ kind: ["/bug", "/hata"].includes(first) ? "bug" : "idea", text: own, contact: name })
+    if (note) await deliver(env, note, { chat: from.id, language: speech })
+    return answer(say(speech, "Thank you, I have passed it on.", "Teşekkürler, ilettim."))
+  }
+  return false
+}
+
 // ---- the doors
 
 async function hook(request, env) {
@@ -344,7 +408,7 @@ async function hook(request, env) {
       const text = done?.name ? null : done?.full ? say(guess(from), "Eight computers are connected already. Disconnect one first.", "Zaten sekiz bilgisayar bağlı. Önce birini çıkar.")
         : say(guess(from), "This link is over. On the computer, press Connect again.", "Bu bağlantının süresi geçmiş. Bilgisayarda yeniden Bağla'ya bas.")
       if (text) await telegram(env, "sendMessage", { chat_id: from.id, text })
-    } else await env.PERSON.get(env.PERSON.idFromName(String(from.id))).take(update)
+    } else if (update.callback_query || !await together(env, message, from)) await env.PERSON.get(env.PERSON.idFromName(String(from.id))).take(update)
   } catch (trouble) { console.error("hook:", trouble?.name) }
   return new Response("ok")
 }
@@ -365,6 +429,7 @@ const commands = language => [
   [["features", "ozellikler"], "What this computer can do", "Bu bilgisayar neler yapabiliyor"],
   [["pc", "pc"], "Choose the computer", "Bilgisayar seç"],
   [["language", "dil"], "Change the language (Türkçe, English)", "Dili değiştir (Türkçe, English)"],
+  [["feedback", "oneri"], "Send an idea or report a bug", "Öneri ya da hata bildir"],
 ].map(([names, english, turkish]) => ({ command: say(language, ...names), description: say(language, english, turkish) }))
 
 /// Fills in the bot's picture, name and words. Only when they differ, because Telegram allows few changes a day.
@@ -411,6 +476,18 @@ export default {
     const url = new URL(request.url), [, door, more] = url.pathname.split("/")
     if (request.method === "GET" && !door) return front(url, env)
     if (request.method === "POST" && door === "hook") return hook(request, env)
+
+    if (request.method === "POST" && (door === "alive" || door === "word")) {
+      // The address is only used to slow down whoever sends too much. It is not kept.
+      if (env.FEW && !(await env.FEW.limit({ key: door + " " + request.headers.get("CF-Connecting-IP") })).success) return no(429, "slower, please")
+      if (Number(request.headers.get("Content-Length") ?? 0) > 20_000) return no(413, "too big")
+      const raw = await request.json().catch(() => null)
+      if (door === "alive") return await board(env).alive(raw) ? json({ ok: true }) : no(400, "not a count")
+      const note = word(raw)
+      if (!note) return no(400, "nothing written")
+      await deliver(env, note)
+      return json({ ok: true })
+    }
 
     const secret = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get("Authorization") ?? "")?.[1]
     if (!secret) return no(401, "who are you?")

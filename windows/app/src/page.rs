@@ -153,6 +153,17 @@ fn door(on: bool) -> bool {
     done
 }
 
+/// The end of the log, as it would be sent.
+#[tauri::command(async)]
+fn log() -> String {
+    crate::alive::log()
+}
+
+#[tauri::command(async)]
+fn word(bug: bool, text: String, contact: String, log: bool) -> bool {
+    crate::alive::send(bug, &text, &contact, log)
+}
+
 #[tauri::command]
 fn quit(app: tauri::AppHandle) {
     tell(WM_CLOSE);
@@ -168,7 +179,7 @@ pub fn run() {
     let port = std::env::var("KAVRA_CHECK_PORT").ok().and_then(|port| port.parse::<u16>().ok()).map(|port| format!(" --remote-debugging-port={port}")).unwrap_or_default();
     let build = tauri::Builder::default()
         .manage(Known::default())
-        .invoke_handler(tauri::generate_handler![begin, save, tongue, all_apps, icon, pin, site, look, door, assets, save_assets, phone_now, phone_connect, phone_allow, phone_forget, telegram, quit])
+        .invoke_handler(tauri::generate_handler![begin, save, tongue, all_apps, icon, pin, site, look, door, assets, save_assets, phone_now, phone_connect, phone_allow, phone_forget, telegram, log, word, quit])
         .setup(move |app| {
             // A small laptop with big letters has less room than the window would like.
             let room = app.primary_monitor()?.map_or(620.0, |screen| screen.size().height as f64 / screen.scale_factor() - 90.0);

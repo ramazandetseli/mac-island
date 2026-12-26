@@ -39,7 +39,7 @@ def photo(name): subprocess.run(["screencapture", "-x", str(out / name)])
 
 subprocess.run([program, "--demo", str(out), "-AppleLanguages", "(en)"], check=True)
 bad += report.read_text().count("FAIL")
-same = subprocess.run([program, "--risks", str(pathlib.Path(__file__).resolve().parent.parent / "shared/risks.json")], capture_output=True, text=True).stdout.strip(); say(same.startswith("ALL OK"), "it sees what is risky in a command, as on Windows: " + same)
+same = subprocess.run([program, "--risks", str(pathlib.Path(__file__).resolve().parent.parent / "shared/risks.json")], capture_output=True, text=True).stdout.strip(); say(same.startswith("ALL OK"), "it sees what is risky in a command, as on Windows: " + same); say(same.endswith("111 none 000 100 010 111"), "and counts each day, week and month once")
 say(ended(ask()) == "", "without Kavra the question stays in the terminal")
 app = subprocess.Popen([program, "-door", "YES", "-toured", "YES", "-AppleLanguages", "(en)"])
 say(until((door / "here").exists, 20), "Kavra waits for questions")

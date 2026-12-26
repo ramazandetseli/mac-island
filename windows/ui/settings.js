@@ -1,5 +1,6 @@
 let settings = {}, version = "", tab = "features", found = null
 let pending = null
+let draft = { bug: false, text: "", contact: "", log: false, sent: "" }
 let claude = false, phone = null, code = null, trouble = ""
 function save(change) {
   Object.assign(settings, change)
@@ -7,7 +8,7 @@ function save(change) {
   pending = { ...change }
   setTimeout(() => { invoke("save", { change: pending }); pending = null }, 30)
 }
-const tabs = { features: L("Features", "Özellikler"), look: L("Appearance", "Görünüm"), act: L("Behaviour", "Davranış"), apps: L("Apps", "Uygulamalar"), search: L("Search", "Arama"), phone: L("Phone", "Telefon"), kavra: "Kavra" }
+const tabs = { features: L("Features", "Özellikler"), look: L("Appearance", "Görünüm"), act: L("Behaviour", "Davranış"), apps: L("Apps", "Uygulamalar"), search: L("Search", "Arama"), phone: L("Phone", "Telefon"), word: L("Write to us", "Bize yaz"), kavra: "Kavra" }
 
 const row = (title, control, note) => make("div", { class: "row" }, make("strong", {}, title), control, note && make("small", {}, note))
 function slide(title, name, low, high, step, show, note) {
@@ -130,8 +131,24 @@ const pages = {
       }, true)), trouble && make("p", { class: "trouble" }, trouble),
       make("p", {}, L("The bot is shared, but everybody only reaches their own computer. Messages pass through a small server that does not keep them. Whoever runs it could in theory read them, so the screen stays closed until you open it.", "Bot ortak ama herkes yalnız kendi bilgisayarına ulaşır. Mesajlar, onları saklamayan küçük bir sunucudan geçer. Sunucuyu işleten kişi teoride okuyabilir, bu yüzden ekran sen açana kadar kapalı kalır."))].filter(Boolean)
   },
+  word() {
+    const field = (tag, more) => make(tag, { ...more, class: "write" })
+    const text = field("textarea", { rows: 6, maxlength: 2000, placeholder: draft.bug ? L("What happened, and what did you do before?", "Ne oldu, öncesinde ne yapmıştın?") : L("What would make Kavra better?", "Kavra'da ne olsa güzel olur?"), "aria-label": L("Your message", "Mesajın") }); text.value = draft.text; text.oninput = () => { draft.text = text.value; send.disabled = draft.text.trim().length < 3 }
+    const contact = field("input", { type: "text", maxlength: 100, placeholder: L("Telegram name or mail, if you want an answer", "Cevap istersen Telegram adın ya da e-postan"), "aria-label": L("How to answer you", "Sana nasıl ulaşayım") }); contact.value = draft.contact; contact.oninput = () => draft.contact = contact.value
+    const shown = make("pre", { class: "log", hidden: "" }), log = make("input", { type: "checkbox", "aria-label": L("Add the end of the log", "Kayıtların sonunu ekle") }); log.checked = draft.log
+    const peek = async () => { shown.hidden = !log.checked; if (log.checked) shown.textContent = await invoke("log") || L("The log is empty.", "Kayıt boş.") }; log.onchange = () => { draft.log = log.checked; peek() }; if (draft.bug) peek()
+    const note = make("small", {}, draft.sent), send = make("button", { class: "strong", onclick: async () => {
+      send.disabled = true; note.textContent = L("Sending…", "Gönderiyorum…")
+      const done = await invoke("word", { bug: draft.bug, text: draft.text, contact: draft.contact, log: draft.bug && draft.log })
+      if (done) { draft = { ...draft, text: "", sent: L("Thank you, it has arrived.", "Teşekkürler, ulaştı.") }; render(); draft.sent = "" } else { note.textContent = L("That did not go through. Is there internet?", "Gönderemedim. İnternet var mı?"); send.disabled = false }
+    } }, L("Send", "Gönder")); send.disabled = draft.text.trim().length < 3
+    const kinds = make("div", { class: "pick" }, ...[[false, L("An idea", "Öneri")], [true, L("A bug", "Hata")]].map(([bug, name]) => make("button", { "aria-pressed": draft.bug === bug, onclick: () => { draft.bug = bug; render() } }, name)))
+    return [make("h1", {}, tabs.word), make("p", {}, L("It goes straight to the person who builds Kavra, with your Kavra version and that it is Windows. Nothing else goes along.", "Doğrudan Kavra'yı geliştirene gider. Yanında sadece Kavra sürümün ve Windows olduğu gider.")), kinds, text, contact,
+      draft.bug && row(L("Add the end of the log", "Kayıtların sonunu ekle"), log, L("It helps to find the bug. Your name and folder are taken out. This is what would go along:", "Hatayı bulmaya yarar. Adın ve klasörün çıkarılır. Gidecek olan bu:")), draft.bug && shown, make("div", { class: "send" }, send, note)]
+  },
   kavra: () => [make("h1", {}, "Kavra"), make("p", {}, L("The black island in the bar. Click it to see your latest work, tokens and what is left of your limits.", "Bardaki siyah ada. Tıklayınca son işlerin, token'ların ve kalan limitlerin açılır.")),
     flip(L("Show the island", "Adayı göster"), "island"),
+    flip(L("Count me in", "Kullananlar arasında say"), "count", L("Once a day Kavra tells its server that one more computer uses it, with the version and that it is Windows. No name, no number, nothing about you.", "Kavra günde bir kez sunucusuna bir bilgisayarın daha onu kullandığını söyler. Sürüm ve Windows olduğu gider. Ad, numara ya da seninle ilgili bir şey gitmez.")),
     row(L("Version", "Sürüm") + " " + version, make("button", { class: "soft", onclick: async event => {
       const button = event.target; button.disabled = true; button.textContent = L("Looking…", "Bakılıyor…")
       button.textContent = { newer: L("There is a new one, see the island", "Yenisi var, adaya bak"), current: L("Up to date", "Güncel") }[await invoke("look")] ?? L("GitHub did not answer", "GitHub cevap vermedi"); button.disabled = false
@@ -151,4 +168,4 @@ async function look() {
 }
 setInterval(() => { if (tab === "phone" && document.visibilityState === "visible") look() }, 1500)
 listen("settings", event => { const other = JSON.stringify(event.payload) !== JSON.stringify(settings); if (other && !document.activeElement?.matches("input[type=range], input[type=color]")) { settings = event.payload; render() } })
-invoke("begin").then(first => { settings = first.settings; version = first.version; claude = first.claude; if (!first.phone) delete tabs.phone; { const wanted = asked.get("tab") ?? first.tab; if (tabs[wanted]) tab = wanted } look(); render() })
+invoke("begin").then(first => { settings = first.settings; version = first.version; claude = first.claude; if (!first.phone) { delete tabs.phone; delete tabs.word } { const wanted = asked.get("tab") ?? first.tab; if (tabs[wanted]) tab = wanted } look(); render() })
