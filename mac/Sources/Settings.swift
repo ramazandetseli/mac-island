@@ -39,20 +39,20 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Page.allCases) { page in
-                    Button { store.page = page } label: {
+                    Button { store.section = page } label: {
                         HStack(spacing: 10) {
                             Image(systemName: page.sign).font(.system(size: 13)).frame(width: 18)
                             Text(page.title).font(.system(size: 13, weight: .medium)).lineLimit(1)
                             Spacer(minLength: 0)
                         }
-                        .foregroundStyle(store.page == page ? Color.light : Color.dim)
+                        .foregroundStyle(store.section == page ? Color.light : Color.dim)
                         .padding(.horizontal, 10)
                         .frame(height: 32)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.light.opacity(store.page == page ? 0.12 : 0)))
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.light.opacity(store.section == page ? 0.12 : 0)))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(store.page == page ? .isSelected : [])
+                    .accessibilityAddTraits(store.section == page ? .isSelected : [])
                 }
                 Spacer(minLength: 0)
                 if let release = store.release, release.newer(than: Updater.version) {
@@ -70,7 +70,7 @@ struct SettingsView: View {
             .background(Color.light.opacity(0.035))
             Shown(scrolls: !store.posing) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(store.page.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.light).padding(.bottom, 14)
+                    Text(store.section.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Color.light).padding(.bottom, 14)
                     content
                 }
                 .padding(.horizontal, 30)
@@ -86,7 +86,7 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch store.page {
+        switch store.section {
         case .notch: NotchPage(store: store)
         case .tools: ToolsPage(store: store)
         case .phone: PhonePage(store: store)
@@ -109,7 +109,7 @@ private struct Shown<Inside: View>: View {
 
 // MARK: the parts
 
-private struct Line<Control: View>: View {
+private struct Setting<Control: View>: View {
     var title: String
     var note: String?
     @ViewBuilder var control: () -> Control
@@ -198,22 +198,22 @@ private struct NotchPage: View {
         .frame(height: 74)
         .padding(.bottom, 8)
         .accessibilityHidden(true)
-        Line(title: L("What is left of my limits", "Kalan limitlerim"), note: L("Beside the notch, always in sight. They step back when a menu needs the room.", "Çentiğin yanında hep görünür. Menü yer isteyince çekilir.")) {
+        Setting(title: L("What is left of my limits", "Kalan limitlerim"), note: L("Beside the notch, always in sight. They step back when a menu needs the room.", "Çentiğin yanında hep görünür. Menü yer isteyince çekilir.")) {
             Flip(title: L("What is left of my limits", "Kalan limitlerim"), on: store.limitsOn) { store.limitsOn.toggle() }
         }
         if store.hasClaude {
-            Line(title: L("Answer Claude Code from the notch", "Claude Code'a çentikten cevap ver"), note: L("Its questions and permissions open here. The terminal still asks too.", "İzin ve soruları burada açılır. Terminal de sormaya devam eder.")) {
+            Setting(title: L("Answer Claude Code from the notch", "Claude Code'a çentikten cevap ver"), note: L("Its questions and permissions open here. The terminal still asks too.", "İzin ve soruları burada açılır. Terminal de sormaya devam eder.")) {
                 Flip(title: L("Answer Claude Code from the notch", "Claude Code'a çentikten cevap ver"), on: store.doorOn, act: store.toggleDoor)
             }
         }
-        Line(title: L("Music", "Müzik"), note: L("The song and its buttons, when you open the notch.", "Çentiği açınca çalan şarkı ve düğmeleri görünür.")) {
+        Setting(title: L("Music", "Müzik"), note: L("The song and its buttons, when you open the notch.", "Çentiği açınca çalan şarkı ve düğmeleri görünür.")) {
             Flip(title: L("Music", "Müzik"), on: store.musicOn, act: store.toggleMusic)
         }
-        Line(title: L("Prices", "Piyasa"), note: L("Currencies, gold and stocks from Yahoo Finance.", "Döviz, altın ve borsa. Yahoo Finance'ten gelir.")) {
+        Setting(title: L("Prices", "Piyasa"), note: L("Currencies, gold and stocks from Yahoo Finance.", "Döviz, altın ve borsa. Yahoo Finance'ten gelir.")) {
             Flip(title: L("Prices", "Piyasa"), on: store.marketOn, act: store.toggleMarket)
         }
         if store.marketOn { PriceList(store: store) }
-        Line(title: L("Snow around New Year", "Yılbaşında kar yağsın"), note: L("From 15 December to 3 January.", "15 Aralık ile 3 Ocak arasında.")) {
+        Setting(title: L("Snow around New Year", "Yılbaşında kar yağsın"), note: L("From 15 December to 3 January.", "15 Aralık ile 3 Ocak arasında.")) {
             Flip(title: L("Snow around New Year", "Yılbaşında kar yağsın"), on: store.season) { store.season.toggle() }
         }
     }
@@ -279,20 +279,20 @@ private struct ToolsPage: View {
         words(L("Tokens are read from the logs that coding tools keep on this Mac, every 3 seconds. The chat apps of Claude, ChatGPT and Gemini keep no count, and neither does work in the cloud, so what you write there does not add tokens here. It does lower the share that is left.",
                 "Token'lar, kod araçlarının bu Mac'te tuttuğu kayıtlardan 3 saniyede bir okunur. Claude, ChatGPT ve Gemini'ın sohbet uygulamaları sayı tutmaz, bulutta yapılan iş de buraya yazılmaz. O yüzden orada yazdıkların token'ı artırmaz, ama kalan yüzdeyi düşürür."))
             .padding(.top, 12)
-        Line(title: L("Read the limits now", "Limitleri şimdi oku"), note: store.planSeen == .distantPast ? nil : L("Last read ", "Son okuma: ") + since(store.planSeen)) {
+        Setting(title: L("Read the limits now", "Limitleri şimdi oku"), note: store.planSeen == .distantPast ? nil : L("Last read ", "Son okuma: ") + since(store.planSeen)) {
             Button(L("Read", "Oku")) { store.refreshPlan(now: true) }.buttonStyle(Pill(strong: false))
         }
         if shot.found.contains(.cursor) {
-            Line(title: L("Count Cursor's tokens", "Cursor token'larını say"), note: L("Adds a small helper to Cursor.", "Cursor'a küçük bir yardımcı ekler.")) {
+            Setting(title: L("Count Cursor's tokens", "Cursor token'larını say"), note: L("Adds a small helper to Cursor.", "Cursor'a küçük bir yardımcı ekler.")) {
                 Flip(title: L("Count Cursor's tokens", "Cursor token'larını say"), on: store.cursorOn, act: store.toggleCursor)
             }
         }
         if store.hasAntigravity {
-            Line(title: L("Antigravity's limit", "Antigravity limiti"), note: L("Adds a small helper to Antigravity.", "Antigravity'ye küçük bir yardımcı ekler.")) {
+            Setting(title: L("Antigravity's limit", "Antigravity limiti"), note: L("Adds a small helper to Antigravity.", "Antigravity'ye küçük bir yardımcı ekler.")) {
                 Flip(title: L("Antigravity's limit", "Antigravity limiti"), on: store.quotaOn, act: store.toggleQuota)
             }
         }
-        Line(title: L("My week as a picture", "Haftamın karnesi"), note: nil) {
+        Setting(title: L("My week as a picture", "Haftamın karnesi"), note: nil) {
             Button(L("Make it", "Hazırla"), action: store.shareReport).buttonStyle(Pill(strong: false)).disabled(shot.spent.isEmpty)
         }
     }
@@ -308,29 +308,29 @@ private struct PhonePage: View {
     var body: some View {
         let remote = store.remote
         if remote.paired {
-            Line(title: L("Your phone is connected", "Telefonun bağlı"), note: "@\(remote.saved.bot)" + (remote.saved.person.map { ", " + $0 } ?? "")) {
+            Setting(title: L("Your phone is connected", "Telefonun bağlı"), note: "@\(remote.saved.bot)" + (remote.saved.person.map { ", " + $0 } ?? "")) {
                 Button(L("Disconnect", "Bağlantıyı kaldır")) { remote.forget() }.buttonStyle(Pill(strong: false))
             }
-            Line(title: L("Control from my phone", "Telefondan yönet"), note: L("Off, Kavra does not listen to Telegram at all.", "Kapalıyken Kavra Telegram'ı hiç dinlemez.")) {
+            Setting(title: L("Control from my phone", "Telefondan yönet"), note: L("Off, Kavra does not listen to Telegram at all.", "Kapalıyken Kavra Telegram'ı hiç dinlemez.")) {
                 Flip(title: L("Control from my phone", "Telefondan yönet"), on: remote.active) { remote.toggle() }
             }
             if remote.shared {
-                Line(title: L("Allow everything", "Her şeye izin ver"), note: L("Jobs, the live screen and files. Off, the phone may only look. Whoever runs the shared bot could in theory use this too, so turn it on only if you trust them.", "İş verme, canlı ekran ve dosyalar. Kapalıyken telefon sadece bakar. Ortak botu işleten kişi de teoride bunu kullanabilir, güveniyorsan aç.")) {
+                Setting(title: L("Allow everything", "Her şeye izin ver"), note: L("Jobs, the live screen and files. Off, the phone may only look. Whoever runs the shared bot could in theory use this too, so turn it on only if you trust them.", "İş verme, canlı ekran ve dosyalar. Kapalıyken telefon sadece bakar. Ortak botu işleten kişi de teoride bunu kullanabilir, güveniyorsan aç.")) {
                     Flip(title: L("Allow everything", "Her şeye izin ver"), on: remote.full) { remote.allow(!remote.full) }
                 }
             }
-            Line(title: L("Keep the screen on", "Ekran hep açık kalsın"), note: L("So that the live screen always has something to show.", "Canlı ekranda gösterecek bir şey hep olsun diye.")) {
+            Setting(title: L("Keep the screen on", "Ekran hep açık kalsın"), note: L("So that the live screen always has something to show.", "Canlı ekranda gösterecek bir şey hep olsun diye.")) {
                 Flip(title: L("Keep the screen on", "Ekran hep açık kalsın"), on: store.bright) { store.bright.toggle() }
             }
             if store.live.state != .off {
-                Line(title: L("Your phone can see this screen now", "Telefonun şu an bu ekranı görebiliyor"), note: nil) {
+                Setting(title: L("Your phone can see this screen now", "Telefonun şu an bu ekranı görebiliyor"), note: nil) {
                     Button(L("Stop", "Kes"), action: store.closeLive).buttonStyle(Pill(strong: true))
                 }
             }
         } else {
             words(L("Kavra's Telegram bot tells you when a job is done and when a limit runs low. If you allow it, you also give jobs and see the screen from there. It only ever answers about your own computers.",
                     "Kavra'nın Telegram botu iş bitince ve limit azalınca sana yazar. İzin verirsen oradan iş verir, ekranı da görürsün. Sana sadece kendi bilgisayarlarını anlatır."))
-            Line(title: L("Connect my phone", "Telefonumu bağla"), note: L("A code opens in the notch. Scan it and press Start in Telegram.", "Çentikte bir kod açılır. Okut, Telegram'da Başlat'a bas.")) {
+            Setting(title: L("Connect my phone", "Telefonumu bağla"), note: L("A code opens in the notch. Scan it and press Start in Telegram.", "Çentikte bir kod açılır. Okut, Telegram'da Başlat'a bas.")) {
                 Button(L("Connect", "Bağla"), action: store.showPhone).buttonStyle(Pill(strong: true))
             }
         }
@@ -342,16 +342,16 @@ private struct VoicePage: View {
 
     var body: some View {
         words(L("Experimental. Tap the right ⌥ key and mouth a command, or hold it and whisper what you want done.", "Deneysel. Sağ ⌥ tuşuna dokunup komutu sessizce söyle ya da basılı tutup ne istediğini fısılda."))
-        Line(title: L("Control the Mac with lips and whispers", "Mac'i dudak ve fısıltıyla yönet"), note: L("Uses the camera and the microphone, only while you use it.", "Kamerayı ve mikrofonu sadece kullanırken açar.")) {
+        Setting(title: L("Control the Mac with lips and whispers", "Mac'i dudak ve fısıltıyla yönet"), note: L("Uses the camera and the microphone, only while you use it.", "Kamerayı ve mikrofonu sadece kullanırken açar.")) {
             Flip(title: L("Control the Mac with lips and whispers", "Mac'i dudak ve fısıltıyla yönet"), on: store.commandsOn, act: store.toggleCommands)
         }
-        Line(title: L("Teach my commands again", "Komutlarımı yeniden öğret"), note: L("Four times each. Any language works.", "Her birini dört kez söylersin. Her dilde olur.")) {
+        Setting(title: L("Teach my commands again", "Komutlarımı yeniden öğret"), note: L("Four times each. Any language works.", "Her birini dört kez söylersin. Her dilde olur.")) {
             Button(L("Teach", "Öğret")) { store.trainCommands(all: true) }.buttonStyle(Pill(strong: false))
         }
-        Line(title: L("Teach the answers", "Cevap kelimelerini öğret"), note: LipReader.answers.joined(separator: ", ")) {
+        Setting(title: L("Teach the answers", "Cevap kelimelerini öğret"), note: LipReader.answers.joined(separator: ", ")) {
             Button(L("Teach", "Öğret"), action: store.trainAnswers).buttonStyle(Pill(strong: false))
         }
-        Line(title: L("Change the commands", "Komutları değiştir"), note: L("Opens the list as a text file.", "Listeyi metin dosyası olarak açar.")) {
+        Setting(title: L("Change the commands", "Komutları değiştir"), note: L("Opens the list as a text file.", "Listeyi metin dosyası olarak açar.")) {
             Button(L("Open", "Aç"), action: store.editCommands).buttonStyle(Pill(strong: false))
         }
     }
@@ -364,8 +364,8 @@ private struct TapsPage: View {
         words(Motion.present ? L("Tap beside the trackpad, on the left or on the right, once to three times. Each does what you choose.", "Trackpad'in soluna ya da sağına bir, iki ya da üç kez vur. Her biri senin seçtiğin işi yapar.")
             : L("This Mac does not have the motion sensor that this needs.", "Bu Mac'te bunun için gereken hareket sensörü yok."))
         if Motion.present {
-            Line(title: L("Taps", "Vuruşlar"), note: nil) { Flip(title: L("Taps", "Vuruşlar"), on: store.knocksOn, act: store.toggleKnocks) }
-            Line(title: L("What each tap does", "Hangi vuruş ne yapsın"), note: L("Opens in the notch, where you can try them.", "Çentikte açılır, orada deneyebilirsin.")) {
+            Setting(title: L("Taps", "Vuruşlar"), note: nil) { Flip(title: L("Taps", "Vuruşlar"), on: store.knocksOn, act: store.toggleKnocks) }
+            Setting(title: L("What each tap does", "Hangi vuruş ne yapsın"), note: L("Opens in the notch, where you can try them.", "Çentikte açılır, orada deneyebilirsin.")) {
                 Button(L("Choose", "Seç"), action: store.showKnocks).buttonStyle(Pill(strong: false))
             }
         }
@@ -377,26 +377,26 @@ private struct GeneralPage: View {
     @State private var atLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
-        Line(title: L("Language", "Dil"), note: L("Only for this Mac. In Telegram, /language changes the bot's.", "Sadece bu Mac için. Telegram'da botun dilini /dil ile değiştirirsin.")) {
+        Setting(title: L("Language", "Dil"), note: L("Only for this Mac. In Telegram, /language changes the bot's.", "Sadece bu Mac için. Telegram'da botun dilini /dil ile değiştirirsin.")) {
             Pick(all: Tongue.allCases.map { language in (language.title, Tongue.app == language, { store.speak(language) }) })
         }
-        Line(title: L("Open when the Mac starts", "Mac açılınca başlat"), note: nil) {
+        Setting(title: L("Open when the Mac starts", "Mac açılınca başlat"), note: nil) {
             Flip(title: L("Open when the Mac starts", "Mac açılınca başlat"), on: atLogin) {
                 if atLogin { try? SMAppService.mainApp.unregister() } else { try? SMAppService.mainApp.register() }
                 atLogin = SMAppService.mainApp.status == .enabled
             }
         }
-        Line(title: L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), note: L("Kavra looks every 6 hours and when the Mac wakes up.", "Kavra 6 saatte bir ve Mac uyanınca bakar.")) {
+        Setting(title: L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), note: L("Kavra looks every 6 hours and when the Mac wakes up.", "Kavra 6 saatte bir ve Mac uyanınca bakar.")) {
             Flip(title: L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), on: store.updatesOn) { store.updatesOn.toggle() }
         }
-        Line(title: L("Version ", "Sürüm ") + Updater.version, note: store.updateNote) {
+        Setting(title: L("Version ", "Sürüm ") + Updater.version, note: store.updateNote) {
             Button(L("Look now", "Şimdi bak")) { store.lookForUpdate(asked: true) }.buttonStyle(Pill(strong: false))
         }
-        Line(title: L("Tour", "Tur"), note: nil) { Button(L("Show me around", "Tekrar göster"), action: store.startTour).buttonStyle(Pill(strong: false)) }
-        Line(title: L("Kavra on GitHub", "GitHub'da Kavra"), note: nil) {
+        Setting(title: L("Tour", "Tur"), note: nil) { Button(L("Show me around", "Tekrar göster"), action: store.startTour).buttonStyle(Pill(strong: false)) }
+        Setting(title: L("Kavra on GitHub", "GitHub'da Kavra"), note: nil) {
             Button(L("Open", "Aç")) { NSWorkspace.shared.open(URL(string: "https://github.com/ramazandetseli/mac-island")!) }.buttonStyle(Pill(strong: false))
         }
-        Line(title: L("Quit Kavra", "Kavra'yı kapat"), note: nil) { Button(L("Quit", "Kapat")) { NSApp.terminate(nil) }.buttonStyle(Pill(strong: false)) }
+        Setting(title: L("Quit Kavra", "Kavra'yı kapat"), note: nil) { Button(L("Quit", "Kapat")) { NSApp.terminate(nil) }.buttonStyle(Pill(strong: false)) }
     }
 }
 

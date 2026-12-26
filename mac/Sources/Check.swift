@@ -165,7 +165,7 @@ import SwiftUI
         store.snapshot = sample
         store.quotas = [Left(name: "Gemini", five: Left.Window(left: 77), week: Left.Window(left: 91))]
         for page in SettingsView.Page.allCases {
-            store.page = page
+            store.section = page
             let renderer = ImageRenderer(content: SettingsView(store: store))
             renderer.scale = 2
             if let image = renderer.cgImage { try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("settings-\(page.rawValue).png")) }

@@ -19,7 +19,7 @@ final class Store: ObservableObject {
     @Published var peek: Peek?
     @Published var working = false
     @Published var notice: String?
-    @Published var page = SettingsView.Page.notch
+    @Published var section = SettingsView.Page.notch
     var showSettings: () -> Void = {}
     /// The check draws the settings without a window.
     var posing = false
