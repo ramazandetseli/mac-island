@@ -7,6 +7,7 @@ mod bar;
 mod city;
 mod config;
 mod door;
+mod files;
 mod media;
 mod page;
 mod paint;
@@ -91,6 +92,10 @@ pub struct Kavra {
     pub notice: Mutex<Option<String>>,
     /// What Claude Code asks, the oldest first.
     pub asks: Mutex<Vec<kavra_core::door::Ask>>,
+    /// What somebody has dropped on the island.
+    pub hole: Mutex<Option<files::Hole>>,
+    pub shelf: Mutex<Vec<std::path::PathBuf>>,
+    pub quotes: Mutex<Vec<kavra_core::market::Quote>>,
     /// A newer version that waits for an answer.
     pub offer: Mutex<Option<update::Offer>>,
     pub bar: AtomicIsize,
@@ -168,6 +173,7 @@ fn main() {
     }
     phone::start();
     door::start();
+    files::load();
     if let Err(trouble) = bar::run() {
         note(&format!("the bar: {trouble}"));
     }

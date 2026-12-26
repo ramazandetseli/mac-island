@@ -51,7 +51,8 @@ fn open(base: &str, secret: &str, verb: &str, path: &str, more: &str, body: &[u8
         if socket {
             WinHttpSetOption(Some(request.0), WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, None).ok()?;
         }
-        let headers: Vec<u16> = format!("Authorization: Bearer {secret}\r\nContent-Type: application/json\r\n{more}").encode_utf16().collect();
+        let who = if secret.is_empty() { String::new() } else { format!("Authorization: Bearer {secret}\r\n") };
+        let headers: Vec<u16> = format!("{who}Content-Type: application/json\r\n{more}").encode_utf16().collect();
         WinHttpSendRequest(request.0, Some(&headers), (!body.is_empty()).then_some(body.as_ptr() as *const c_void), body.len() as u32, body.len() as u32, 0).ok()?;
         WinHttpReceiveResponse(request.0, std::ptr::null_mut()).ok()?;
         Some(Open { request, _place: place, _session: session })

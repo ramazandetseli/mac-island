@@ -3,7 +3,11 @@ use crate::bar::{tint, title, Act, Bar, Spot, SMALL};
 use crate::city::City;
 use crate::paint::{font, Area, Colour, Ink, Paint, Side, Step, AMBER, DIM, EMBER, ICE, LIGHT};
 use crate::phone;
+use crate::files::Hole;
+use kavra_core::choices::{choices, kind, Target};
 use kavra_core::door::Choice;
+use kavra_core::market;
+use std::path::{Path, PathBuf};
 use crate::update::Offer;
 use crate::words::{self, l};
 
@@ -51,6 +55,10 @@ enum Page {
 /// How many lines of a command show at once.
 const SEEN: usize = 12;
 
+fn name(file: &Path) -> String {
+    file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
 /// The lines of a command, broken where the box ends.
 fn lines(text: &str) -> Vec<String> {
     let mut all = Vec::new();
@@ -90,6 +98,9 @@ impl Bar {
         if !self.door.asks.is_empty() {
             return self.door_height();
         }
+        if let Some(hole) = &self.hole {
+            return if hole.made.len() + hole.files.len() > 0 { 150.0 } else { 0.0 };
+        }
         if self.settings.tour > 0 {
             let (_, text) = self.tour_words();
             return 134.0 + self.paint.measure(text, font(13.0, 400).wrap(), 530.0).1;
@@ -98,7 +109,7 @@ impl Bar {
             return 132.0 + offer.release.news.iter().map(|line| self.news_height(line)).sum::<f32>();
         }
         let snapshot = &self.facts.snapshot;
-        118.0 + (25.0 + snapshot.sessions.len() as f32 * 45.0).max(131.0 + snapshot.rows.len() as f32 * 23.0).max(170.0)
+        118.0 + self.below() + (25.0 + snapshot.sessions.len() as f32 * 45.0).max(131.0 + snapshot.rows.len() as f32 * 23.0).max(170.0)
     }
 
     fn hot(&mut self, name: &str, area: Area, act: Option<Act>, hint: String) -> bool {
@@ -124,6 +135,9 @@ impl Bar {
         }
         if !self.door.asks.is_empty() {
             return self.draw_door(area);
+        }
+        if let Some(hole) = self.hole.clone() {
+            return self.draw_hole(area, &hole);
         }
         if self.settings.tour > 0 {
             return self.draw_tour(area);
@@ -192,6 +206,7 @@ impl Bar {
         let light = Ink::Blend((table, 0.0), (right, 0.0), vec![(0.0, AMBER.solid(0.5)), (0.5, LIGHT.solid(0.5)), (1.0, ICE.solid(0.5))]);
         self.paint.fill(Area::new(table, top + 74.0, 262.0, 1.0), 0.0, light);
 
+        self.draw_below(left, area.y + area.h - 52.0 - self.below(), right - left);
         let y = area.y + area.h - 44.0;
         let mut edge = right;
         if let Some(song) = self.song.clone() {
@@ -255,6 +270,98 @@ impl Bar {
             self.paint.text(text, place, font(12.0, 600).side(Side::Middle), if !first { LIGHT } else { Colour(0x0b0d13, 1.0) });
             x += wide + 8.0;
         }
+    }
+
+    /// The height of the prices and the shelf.
+    fn below(&self) -> f32 {
+        let prices = if self.settings.market { self.quotes.len().max(1).div_ceil(4) as f32 * 42.0 + 8.0 } else { 0.0 };
+        prices + if self.shelf.is_empty() { 0.0 } else { 74.0 }
+    }
+
+    fn draw_below(&mut self, left: f32, mut y: f32, wide: f32) {
+        if self.settings.market {
+            if self.quotes.is_empty() {
+                self.paint.text(l("Asking for the prices…", "Fiyatlar soruluyor…"), Area::new(left, y, wide, 34.0), SMALL, DIM);
+            }
+            for (at, quote) in self.quotes.clone().iter().enumerate() {
+                let place = Area::new(left + (at % 4) as f32 * wide / 4.0, y + (at / 4) as f32 * 42.0, wide / 4.0 - 10.0, 34.0);
+                self.paint.text(&quote.name, Area { h: 15.0, ..place }, font(11.0, 400), DIM);
+                let (price, line) = (market::price(quote.price, words::turkish()), Area { y: place.y + 15.0, h: 19.0, ..place });
+                let taken = self.paint.measure(&price, font(13.0, 600), 200.0).0;
+                self.paint.text(&price, line, font(13.0, 600), LIGHT);
+                let change = market::number(quote.change.abs(), 2, words::turkish());
+                let change = format!("{}{}", if quote.change > 0.004 { "+" } else if quote.change < -0.004 { "−" } else { "" }, l(format!("{change}%"), format!("%{change}")));
+                self.paint.text(&change, Area { x: line.x + taken + 7.0, w: line.w - taken - 7.0, ..line }, font(11.0, 500), if quote.change < -0.004 { EMBER } else { ICE });
+            }
+            y += self.quotes.len().max(1).div_ceil(4) as f32 * 42.0 + 8.0;
+        }
+        if self.shelf.is_empty() {
+            return;
+        }
+        let shelf = self.shelf.clone();
+        let mut x = left;
+        let mut tiles: Vec<(String, Vec<PathBuf>)> = shelf.iter().rev().take(if shelf.len() > 5 { 4 } else { 5 }).map(|file| (name(file), vec![file.clone()])).collect();
+        if shelf.len() > 1 {
+            tiles.insert(0, (l(format!("All {}", shelf.len()), format!("Hepsi, {}", shelf.len())), shelf.clone()));
+        }
+        for (title, files) in tiles {
+            let place = Area::new(x, y, 78.0, 62.0);
+            if self.hot("shelf", place, Some(Act::Shelf(files.clone())), l("Drag it where you need it", "İstediğin yere sürükle").into()) {
+                self.paint.fill(place, 9.0, Colour(0xffffff, 0.1));
+            }
+            let end = if files.len() > 1 { files.len().to_string() } else { kind(&files[0]).to_uppercase().chars().take(4).collect() };
+            let sheet = Area::new(x + 25.0, y + 6.0, 28.0, 34.0);
+            self.paint.fill(sheet, 5.0, if files.len() > 1 { ICE.solid(0.3) } else { Colour(0xffffff, 0.16) });
+            self.paint.text(&end, sheet, font(9.0, 700).side(Side::Middle), LIGHT);
+            self.paint.text(&title, Area::new(x + 3.0, y + 43.0, 72.0, 15.0), font(10.0, 400).side(Side::Middle), DIM);
+            x += 82.0;
+        }
+        let text = l("Clear", "Boşalt");
+        let place = Area::new(left + wide - 70.0, y + 16.0, 70.0, 28.0);
+        let on = self.hot("clear", place, Some(Act::Clear), l("Takes them off the shelf. The files stay where they are.", "Raftan kaldırır, dosyalar yerinde kalır.").into());
+        self.paint.fill(place, 14.0, LIGHT.solid(if on { 0.2 } else { 0.13 }));
+        self.paint.text(text, place, font(12.0, 600).side(Side::Middle), LIGHT);
+    }
+
+    fn draw_hole(&mut self, area: Area, hole: &Hole) {
+        let (left, wide) = (area.x + 26.0, area.w - 52.0);
+        let foot = area.y + area.h - 52.0;
+        let names = |files: &[PathBuf]| if files.len() == 1 { name(&files[0]) } else { l(format!("{} files", files.len()), format!("{} dosya", files.len())) };
+        let (title, text) = if hole.working {
+            (names(&hole.files), l("Working on it…", "Üzerinde çalışıyorum…").to_string())
+        } else if let Some(trouble) = &hole.trouble {
+            (names(&hole.files), trouble.clone())
+        } else if !hole.made.is_empty() {
+            (names(&hole.made), l("Ready. It is next to the original.", "Hazır. Asıl dosyanın yanında.").to_string())
+        } else {
+            (names(&hole.files), l("What shall I do with it? The original always stays.", "Ne yapayım? Asıl dosya hep yerinde kalır.").to_string())
+        };
+        self.paint.text(&title, Area::new(left, area.y + 20.0, wide, 26.0), font(17.0, 600), LIGHT);
+        self.paint.text(&text, Area::new(left, area.y + 50.0, wide, 38.0), font(13.0, 400).wrap(), if hole.trouble.is_some() { AMBER } else { HINT });
+        if hole.working {
+            return;
+        }
+        let keep = ("keep", l("Keep on the shelf", "Rafta tut"), Act::Keep);
+        if let Some(first) = hole.made.first() {
+            return self.pills(left, foot, vec![("open", l("Open", "Aç"), Act::Open(first.clone())), ("show", l("Show in its folder", "Klasöründe göster"), Act::Show(first.clone())), keep]);
+        }
+        let mut all = Vec::new();
+        if hole.trouble.is_none() {
+            for target in choices(&hole.files) {
+                let text = match target {
+                    Target::Pdf if hole.files.len() > 1 => l("One PDF with all of them", "Hepsi tek PDF'te"),
+                    Target::Pdf => "PDF",
+                    Target::Jpg => "JPG",
+                    Target::Png => "PNG",
+                    Target::Pictures => l("Pictures, one per page", "Resim, her sayfa ayrı"),
+                    Target::Text => l("The text in it", "İçindeki yazı"),
+                };
+                all.push(("make", text, Act::Make(target)));
+            }
+        }
+        all.push(keep);
+        all.push(("later", l("Close", "Kapat"), Act::Later));
+        self.quiet_pills(left, foot, all);
     }
 
     fn door_height(&mut self) -> f32 {

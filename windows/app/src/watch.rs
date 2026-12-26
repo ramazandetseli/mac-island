@@ -57,7 +57,7 @@ pub fn listen() {
 pub fn start() {
     let _ = WINDOWS.set(std::thread::spawn(windows).thread().clone());
     std::thread::spawn(crate::update::watch);
-    let panel = [std::thread::spawn(facts), std::thread::spawn(claude), std::thread::spawn(songs)];
+    let panel = [std::thread::spawn(prices), std::thread::spawn(facts), std::thread::spawn(claude), std::thread::spawn(songs)];
     lock(&KAVRA.sleepers).extend(panel.iter().map(|one| one.thread().clone()));
 }
 
@@ -291,6 +291,37 @@ fn usage() -> Option<String> {
     let mut text = String::new();
     std::io::Read::read_to_string(&mut child.stdout.take()?, &mut text).ok()?;
     Some(text)
+}
+
+/// Asks for the prices while the panel is open, once a minute.
+fn prices() {
+    use kavra_core::market::{path, quotes, read, symbols};
+    let mut last: Option<(Instant, Vec<kavra_core::market::Asset>)> = None;
+    loop {
+        if lock(&KAVRA.settings).market && KAVRA.looked_at.load(Relaxed) {
+            let assets = crate::config::assets();
+            if last.as_ref().is_none_or(|(time, old)| time.elapsed() > Duration::from_secs(60) || *old != assets) {
+                let found: HashMap<String, (f64, f64)> = std::thread::scope(|scope| {
+                    let all: Vec<_> = symbols(&assets).into_iter().map(|symbol| scope.spawn(move || {
+                        let answer = crate::wire::ask("https://query1.finance.yahoo.com", "", "GET", &path(&symbol), "", &[])?;
+                        Some((symbol, read(&answer.body)?))
+                    })).collect();
+                    all.into_iter().filter_map(|one| one.join().ok().flatten()).collect()
+                });
+                let next = quotes(&assets, &found);
+                if next.is_empty() {
+                    note("prices: no answer");
+                } else {
+                    *lock(&KAVRA.quotes) = next;
+                    news();
+                }
+                last = Some((Instant::now(), assets));
+            }
+            park_timeout(Duration::from_secs(5));
+        } else {
+            park_timeout(Duration::from_secs(3600));
+        }
+    }
 }
 
 /// The song is only on the panel, so nobody asks for it while the panel is closed.

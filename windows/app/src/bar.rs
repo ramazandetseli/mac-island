@@ -2,8 +2,10 @@
 use crate::config::{folder, home, note, Pin, Settings};
 use crate::paint::{font, Area, Colour, Font, Ink, Paint, Pixels, Side, Step, AMBER, DIM, EMBER, ICE, LIGHT};
 use crate::words::{self, l};
-use crate::{city, lock, media, news, phone, shell, taskbar, update, watch, App, Facts, Stage, Window, KAVRA, LOOK, NEWS, PHONE, SETTINGS};
+use crate::{city, lock, media, news, phone, files, shell, taskbar, update, watch, App, Facts, Stage, Window, KAVRA, LOOK, NEWS, PHONE, SETTINGS};
+use kavra_core::choices::Target;
 use kavra_core::door::{Answer, Ask};
+use kavra_core::market::Quote;
 use kavra_core::dock::{Kind, Lens, Row, Shape, Spring};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -15,6 +17,7 @@ use windows::core::{w, Result};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Ole::OleInitialize;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_LBUTTON, VK_RBUTTON};
@@ -45,7 +48,8 @@ enum Event {
     News,
     Settings,
     Theme,
-    Drop(Vec<PathBuf>),
+    /// Files, and where they fell.
+    Drop(Vec<PathBuf>, (i32, i32)),
     Quit,
 }
 
@@ -81,8 +85,10 @@ unsafe extern "system" fn hear(window: HWND, message: u32, first: WPARAM, second
                 PathBuf::from(String::from_utf16_lossy(&buffer[..size]))
             });
             let paths = paths.collect();
+            let mut spot = POINT::default();
+            GetCursorPos(&mut spot).unwrap_or_default();
             DragFinish(drop);
-            Event::Drop(paths)
+            Event::Drop(paths, (spot.x, spot.y))
         }
         WM_CLOSE => Event::Quit,
         WM_ENDSESSION if first.0 != 0 => {
@@ -142,6 +148,15 @@ pub enum Act {
     Terminal,
     Choose(usize),
     Chosen,
+    Make(Target),
+    /// Puts the dropped files, or what was made of them, on the shelf.
+    Keep,
+    /// Opens a file or a folder.
+    Open(PathBuf),
+    Show(PathBuf),
+    /// Files on the shelf, that can be carried away.
+    Shelf(Vec<PathBuf>),
+    Clear,
     /// Never offer this version again.
     Skip,
     Quit,
@@ -197,6 +212,11 @@ pub struct Bar {
     pub offer: Option<update::Offer>,
     notice: Option<String>,
     pub door: Door,
+    pub hole: Option<files::Hole>,
+    pub shelf: Vec<PathBuf>,
+    pub quotes: Vec<Quote>,
+    /// The files on the shelf under the pressed mouse.
+    carried: Option<(Vec<PathBuf>, (f32, f32))>,
     light: bool,
 
     pill: Vec<(String, String, Colour)>,
@@ -257,6 +277,8 @@ pub fn run() -> Result<()> {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         shell::com();
+        // Files are carried from the shelf with this.
+        let _ = OleInitialize(None);
         let program = GetModuleHandleW(None)?.into();
         CREATED.store(RegisterWindowMessageW(w!("TaskbarCreated")), Relaxed);
         let class = WNDCLASSW { lpfnWndProc: Some(hear), hInstance: program, lpszClassName: w!("KavraBar"), hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };
@@ -323,6 +345,10 @@ impl Bar {
             offer: None,
             notice: None,
             door: Door::default(),
+            hole: None,
+            shelf: vec![],
+            quotes: vec![],
+            carried: None,
             light: shell::light(),
             pill: vec![],
             time: Default::default(),
@@ -602,7 +628,10 @@ impl Bar {
                 self.tick_clock();
                 self.dirty = true;
             }
-            Event::Drop(paths) => aside(move || {
+            Event::Drop(paths, spot) if self.stage.small.is_some() || self.on_island(spot) => {
+                files::drop_in(paths);
+            }
+            Event::Drop(paths, _) => aside(move || {
                 let new: Vec<Pin> = paths.iter().filter_map(|path| shell::pin(path)).collect();
                 crate::change(|settings| new.into_iter().for_each(|pin| settings.pin(&pin.key.clone(), Some(pin))));
             }),
@@ -625,6 +654,18 @@ impl Bar {
         if let Some(said) = lock(&KAVRA.said).take() {
             self.said = Some(said);
             self.timer(NOTE, 5000);
+        }
+        self.quotes = lock(&KAVRA.quotes).clone();
+        self.shelf = lock(&KAVRA.shelf).clone();
+        let hole = lock(&KAVRA.hole).clone();
+        if hole != self.hole && (hole.is_some() || self.panel_open) {
+            // Whoever closed it while it was working wants to see what came of it.
+            let new = self.hole.as_ref().is_none_or(|old| old.working) && hole.as_ref().is_some_and(|hole| !hole.working);
+            self.hole = hole;
+            if new && !self.panel_open {
+                self.menu = None;
+                self.open_panel(true);
+            }
         }
         let asks = lock(&KAVRA.asks).clone();
         if asks.first() != self.door.asks.first() {
@@ -779,6 +820,18 @@ impl Bar {
         if self.held.is_some() {
             return self.drag(x, y);
         }
+        if let Some((all, from)) = self.carried.clone() {
+            if (x - from.0).hypot(y - from.1) > 6.0 {
+                (self.carried, self.pressed) = (None, None);
+                unsafe {
+                    let _ = ReleaseCapture();
+                }
+                if files::carry(self.window, &all) {
+                    files::change(|shelf| shelf.retain(|file| !all.contains(file)));
+                }
+            }
+            return;
+        }
         let under = self.under(x, y);
         let pointed = match under {
             Under::Row(at) | Under::Panel(Some(at)) => Some(at),
@@ -822,6 +875,12 @@ impl Bar {
             self.held = Some(Held { key: key.clone(), from: (x, y), moving: false, out: false });
             unsafe { SetCapture(self.window) };
         }
+        if let Under::Panel(Some(at)) = &under {
+            if let Some(Act::Shelf(all)) = self.spots.get(*at).and_then(|spot| spot.act.clone()) {
+                self.carried = Some((all, (x, y)));
+                unsafe { SetCapture(self.window) };
+            }
+        }
         self.pressed = Some(under);
         self.dirty = true;
     }
@@ -856,6 +915,7 @@ impl Bar {
 
     fn release(&mut self) {
         let held = self.held.take();
+        self.carried = None;
         unsafe {
             let _ = ReleaseCapture();
         }
@@ -921,6 +981,12 @@ impl Bar {
         }
     }
 
+    fn on_island(&self, spot: (i32, i32)) -> bool {
+        let x = (spot.0 - self.stage.screen.left) as f32 / self.stage.scale;
+        let y = (spot.1 - self.stage.screen.top) as f32 / self.stage.scale;
+        self.place(Kind::Island).is_some_and(|(from, wide)| x >= from && x < from + wide) || self.panel_open && self.panel_area().1.holds(x, y)
+    }
+
     fn context(&mut self) {
         let (_, x, y) = self.cursor();
         let kind = match self.under(x, y) {
@@ -954,6 +1020,7 @@ impl Bar {
             for (name, text) in [
                 ("limits", l("Show what is left of my limits", "Kalan limitlerimi göster")),
                 ("music", l("Show music", "Müziği göster")),
+                ("market", l("Show prices", "Piyasayı göster")),
                 ("done", l("Tell me when a job is done", "İş bitince haber ver")),
                 ("updates", l("Tell me about new versions", "Yeni sürüm çıkınca haber ver")),
                 ("autostart", l("Open when Windows starts", "Windows açılınca başlat")),
@@ -1013,11 +1080,13 @@ impl Bar {
         KAVRA.looked_at.store(on, Relaxed);
         if on {
             self.offer = lock(&KAVRA.offer).clone();
+            self.hole = lock(&KAVRA.hole).clone();
             self.grow.goal = 0.0;
             self.named = None;
             watch::rouse();
             self.watch_outside();
         } else {
+            lock(&KAVRA.hole).take_if(|hole| !hole.working);
             if !self.door.asks.is_empty() {
                 // The question waits. A click on the island brings it back.
                 self.arrange();
@@ -1122,6 +1191,24 @@ impl Bar {
                     news();
                 });
             }
+            Act::Make(target) => files::make(target),
+            Act::Keep => {
+                if let Some(hole) = self.hole.take() {
+                    files::put(if hole.made.is_empty() { hole.files } else { hole.made });
+                }
+                *lock(&KAVRA.hole) = None;
+                self.wake();
+            }
+            Act::Open(path) => aside(move || {
+                shell::open(&path.to_string_lossy());
+            }),
+            Act::Show(path) => aside(move || files::show(&path)),
+            Act::Shelf(all) => {
+                if let [one] = all.as_slice() {
+                    self.act(Act::Open(one.clone()));
+                }
+            }
+            Act::Clear => files::change(Vec::clear),
             Act::Allow | Act::Refuse | Act::Terminal | Act::Choose(_) | Act::Chosen => self.answer(act),
             Act::Update => update::begin(),
             Act::Next => {
@@ -1141,7 +1228,7 @@ impl Bar {
                 if name == "autostart" {
                     shell::autostart(on);
                 }
-                if name == "music" {
+                if name == "music" || name == "market" {
                     watch::rouse();
                 }
                 if name == "door" {
@@ -1553,7 +1640,7 @@ impl Bar {
         let state = serde_json::json!({
             "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
             "name": self.named.is_some(), "menu": self.menu.as_ref().map(|menu| spots(&menu.spots)), "panel": spots(&self.spots), "pill": self.pill.iter().map(|(tool, text, _)| format!("{tool} {text}")).collect::<Vec<_>>(),
-            "said": self.said, "ask": self.door.asks.first().map(|ask| &ask.detail), "sure": self.door.sure, "page": self.door.page, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
+            "said": self.said, "ask": self.door.asks.first().map(|ask| &ask.detail), "sure": self.door.sure, "hole": self.hole.as_ref().map(|hole| serde_json::json!({ "working": hole.working, "made": hole.made, "trouble": hole.trouble })), "shelf": self.shelf, "quotes": self.quotes.iter().map(|quote| format!("{} {}", quote.name, quote.price)).collect::<Vec<_>>(), "page": self.door.page, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
             "apps": self.apps.iter().map(|app| serde_json::json!({ "key": app.key, "name": app.name, "pinned": app.pinned, "windows": app.windows.len(), "icon": self.icons.get(&app.key).is_some_and(|icon| icon.is_some()) })).collect::<Vec<_>>(),
             "around": self.menu.as_ref().map(|menu| format!("{:?}", menu.kind)), "origin": self.origin,
         });

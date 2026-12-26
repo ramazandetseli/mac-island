@@ -123,6 +123,17 @@ fn telegram(link: String) {
     }
 }
 
+#[tauri::command]
+fn assets() -> Vec<kavra_core::market::Asset> {
+    crate::config::assets()
+}
+
+#[tauri::command]
+fn save_assets(list: Vec<kavra_core::market::Asset>) {
+    let _ = std::fs::create_dir_all(crate::config::folder());
+    let _ = std::fs::write(crate::config::folder().join("market.json"), serde_json::to_vec_pretty(&list).unwrap_or_default());
+}
+
 /// Claude Code's questions on the island. Says whether its settings could be changed.
 #[tauri::command(async)]
 fn door(on: bool) -> bool {
@@ -148,7 +159,7 @@ pub fn run() {
     let port = std::env::var("KAVRA_CHECK_PORT").ok().and_then(|port| port.parse::<u16>().ok()).map(|port| format!(" --remote-debugging-port={port}")).unwrap_or_default();
     let build = tauri::Builder::default()
         .manage(Known::default())
-        .invoke_handler(tauri::generate_handler![begin, save, all_apps, icon, pin, site, look, door, phone_now, phone_connect, phone_allow, phone_forget, telegram, quit])
+        .invoke_handler(tauri::generate_handler![begin, save, all_apps, icon, pin, site, look, door, assets, save_assets, phone_now, phone_connect, phone_allow, phone_forget, telegram, quit])
         .setup(move |app| {
             let window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
                 .title(title)

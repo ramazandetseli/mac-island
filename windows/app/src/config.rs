@@ -32,6 +32,8 @@ pub struct Settings {
     pub done: bool,
     /// Claude Code's questions open on the island.
     pub door: bool,
+    /// Prices on the panel.
+    pub market: bool,
     /// Kavra takes the place of the Windows taskbar. Otherwise it is only an island on it.
     pub taskbar: bool,
     pub autostart: bool,
@@ -66,6 +68,7 @@ impl Default for Settings {
             music: true,
             done: true,
             door: false,
+            market: false,
             taskbar: false,
             autostart: false,
             welcome: true,
@@ -81,6 +84,13 @@ impl Default for Settings {
 pub fn folder() -> PathBuf {
     let base = std::env::var_os("KAVRA_HOME").or_else(|| std::env::var_os("APPDATA")).map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     base.join("Kavra")
+}
+
+/// The list of prices. The person can change it in the settings.
+pub fn assets() -> Vec<kavra_core::market::Asset> {
+    let list = std::fs::read(folder().join("market.json")).ok().and_then(|data| serde_json::from_slice::<Vec<kavra_core::market::Asset>>(&data).ok());
+    let list = list.unwrap_or_else(|| kavra_core::market::first(crate::words::turkish()));
+    list.into_iter().filter(|asset| !asset.symbol.trim().is_empty()).take(8).collect()
 }
 
 pub fn home() -> PathBuf {
@@ -139,6 +149,7 @@ impl Settings {
             "music" => &mut self.music,
             "done" => &mut self.done,
             "door" => &mut self.door,
+            "market" => &mut self.market,
             "updates" => &mut self.updates,
             "autostart" => &mut self.autostart,
             _ => return None,

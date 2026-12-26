@@ -84,6 +84,21 @@ const log2 = join(home, "log.jsonl"), said = (type, part) => JSON.stringify({ ty
 hook = ask({ command: "y" }); await is(now => now.ask === "y", "one that the terminal answers"); appendFileSync(log2, said("user", { type: "tool_result", tool_use_id: "t1", content: "" })); await ended(hook, said => said === "", "goes away by itself")
 hook = ask({ command: "ping -n 9 127.0.0.1" }); await is(now => now.ask, "one that runs"); await nap(1500); spawn("cmd.exe", ["/c", "ping -n 9 127.0.0.1"], { stdio: "ignore" }); await ended(hook, said => said === "", "after a yes in the terminal goes away too")
 await is(now => now.rise === 0, "all is quiet"); say(true, "a job from the phone: " + await new Promise(done => { const one = ask({ command: "z" }, "Bash", { KAVRA_JOB: "1" }); one.on("exit", () => done(one.words === "" ? "asks nothing here" : "WRONG")) }))
+// a file is dropped on the island
+const sheet = join(project, "sheet.png"); hand("sheet", 0, 0, sheet)
+const helper = (what, file) => spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "hand.ps1"), what, "0", "0", file], { stdio: "ignore" })
+const drop = async () => { helper("source", sheet); await until(() => hand("windows").includes("Source"), "something to drag"); await nap(500); const [x, y] = item("island").at; hand("drag", 105, 105, `${Math.round(x)},${Math.round(y)}`) }
+await drop(); await is(now => now.hole && now.rise === 1 && now.panel.filter(spot => spot.name === "make").length === 3, "the island asks what to do with a dropped picture"); await nap(500); photo("2-drop.png")
+await press(patient(() => state().panel.find(spot => spot.name === "make")).at); await is(now => now.hole?.made.length === 1, "a PDF is made"); say(readFileSync(join(project, "sheet.pdf")).subarray(0, 5).toString() === "%PDF-", "next to the picture"); await nap(400); photo("2-made.png")
+await press(spot("panel", "keep").at); await is(now => now.shelf.length === 1 && !now.hole && now.panel.some(spot => spot.name === "shelf"), "it is kept on the shelf"); await nap(400); photo("2-shelf.png")
+const got = join(home, "got.txt"); helper("target", got); await until(() => hand("windows").includes("Target"), "a place to drop it"); await nap(500); const from = spot("panel", "shelf").at; hand("drag", ...from, "105,105")
+await until(() => readFileSync(got, "utf8").endsWith("sheet.pdf"), "the file is carried from the shelf into another program"); await is(now => now.shelf.length === 0, "and leaves the shelf")
+hand("move", 300, 200); hand("click"); await is(now => now.rise === 0, "all is quiet again")
+await drop(); await is(now => now.hole && now.rise === 1, "once more"); await nap(500); await press(state().panel.filter(spot => spot.name === "make")[2].at); await is(now => now.hole && !now.hole.working && (now.hole.made.length || now.hole.trouble), "the text in a picture"); const read = join(project, "sheet.txt"); say(true, "Windows read: " + (existsSync(read) ? readFileSync(read, "utf8") : state().hole.trouble)); await nap(300); photo("2-text.png")
+await press(spot("panel", "keep").at); await is(now => now.shelf.length === 1, "on the shelf"); await press(spot("panel", "clear").at); await is(now => now.shelf.length === 0, "and off it"); hand("move", 300, 200); hand("click"); await is(now => now.rise === 0, "closed")
+
+// prices
+await press(item("island").at, "right"); await is(now => now.menu, "the menu for the prices"); await press(spot("menu", "Show prices").at); hand("move", 300, 200); hand("click"); await is(now => !now.menu, "are switched on"); await press(item("island").at); await is(now => now.quotes.length > 0, "prices come", 25000); say(true, state().quotes.join(" | ")); await nap(400); photo("2-prices.png"); hand("move", 300, 200); hand("click"); await is(now => now.rise === 0, "closed again")
 await press(item("island").at, "right"); await is(now => now.menu, "the island has a menu"); await nap(300); photo("1-menu.png")
 await press(spot("menu", "left of my limits").at); await is(now => now.menu && !now.limits && !now.pill.join().includes("69"), "a switch in the menu turns the limits off"); await press(spot("menu", "left of my limits").at); await is(now => now.menu && now.limits && now.pill.join().includes("69"), "and on again")
 await press(spot("menu", "Use the Kavra bar").at)
