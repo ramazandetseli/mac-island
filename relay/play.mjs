@@ -29,7 +29,7 @@ say({ type: "system", subtype: "init", session_id: "s-1" })
 say({ type: "assistant", message: { content: [{ type: "tool_use", name: "Write", input: { file_path: "a.txt" } }] } })
 writeFileSync("a.txt", "after"); writeFileSync("new.txt", "new")
 const looked = ask("PreToolUse", "del a.txt"), free = ask("PreToolUse", "npm test"), allowed = ask("PermissionRequest", "npm test")
-const extra = goal.includes("risky") ? ["cat ../other.txt && curl https://example.com", "type .env"].map(command => ask("PermissionRequest", command).includes('"allow"')) : []
+const extra = goal.includes("risky") ? ["cat /c/Windows/win.ini && curl https://example.com", "type .env"].map(command => ask("PermissionRequest", command).includes('"allow"')) : []
 say({ type: "result", subtype: "success", result: [goal, process.env.KAVRA_JOB, looked.includes("deny"), free === "", allowed.includes('"allow"'), words.includes("--resume"), ...extra].join(" ") })
 `)
   Object.assign(more, { USERPROFILE: home, KAVRA_HOME: home, PATH: join(home, "bin") + ";" + process.env.PATH })
@@ -77,7 +77,7 @@ if (windows) {
   await ask({ data: pressed("Go on") }, says("Write what comes next"), "it can go on"); await ask({ text: "and red" }, says("npm test"), "with the next wish"); await ask({ data: pressed("Refuse") }, says("and red 1 true true false true"), "a no from the phone holds, and the session goes on")
   const edited = part => one => one.method === "editMessageText" && one.body.text.includes(part)
   await ask({ data: pressed("Go on") }, says("Write what comes next"), "once more"); await ask({ text: "a risky one" }, says("npm test"), "a job that wants more")
-  await ask({ data: pressed("Allow") }, says("It goes out of the project: ../other.txt"), "the phone says that a command leaves the project"); say(texts().at(-1).includes("It goes to the internet: example.com"), "and that it goes to the internet")
+  await ask({ data: pressed("Allow") }, says("It goes out of the project: /c/Windows/win.ini"), "the phone says that a command leaves the project"); say(texts().at(-1).includes("It goes to the internet: example.com"), "and that it goes to the internet")
   await ask({ data: pressed("Allow") }, edited("Read the warnings once more"), "a risky command needs a second yes"); await ask({ data: pressed("Yes, allow it") }, says("cannot be allowed from the phone"), "a look at a password cannot be allowed")
   const only = said.findLast(one => one.body?.text?.includes("cannot be allowed")).body.reply_markup.inline_keyboard.flat(); say(only.length === 1 && only[0].text === "Refuse", "there is only a no")
   await ask({ data: only[0].callback_data.replace("no:", "sure:") }, says("a risky one 1 true true true true true false"), "and a forged yes is a no too")
