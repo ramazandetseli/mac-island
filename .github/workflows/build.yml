@@ -12,6 +12,8 @@ permissions:
 jobs:
   mac:
     runs-on: macos-latest
+    # A try may fail without a mail to everybody. Only main has to be right.
+    continue-on-error: ${{ startsWith(github.ref, 'refs/heads/try/') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +42,8 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    # A try may fail without a mail to everybody. Only main has to be right.
+    continue-on-error: ${{ startsWith(github.ref, 'refs/heads/try/') }}
     timeout-minutes: 45
     defaults:
       run:
