@@ -67,6 +67,13 @@ final class Motion {
         DispatchQueue.main.async { self.felt(sound, time) }
     }
 
+    /// Only a MacBook with Apple's chip has this sensor.
+    static let present: Bool = {
+        guard let sensor = gyroscope() else { return false }
+        IOObjectRelease(sensor)
+        return true
+    }()
+
     private static func gyroscope() -> io_service_t? {
         var list: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("AppleSPUHIDDevice"), &list) == KERN_SUCCESS else { return nil }

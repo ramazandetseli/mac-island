@@ -86,7 +86,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
 }
 
 final class LipReader: ObservableObject {
-    static let quiz = turkish ? ["bir", "iki", "üç", "geç", "tamam"] : ["one", "two", "three", "skip", "okay"]
+    static var quiz: [String] { turkish ? ["bir", "iki", "üç", "geç", "tamam"] : ["one", "two", "three", "skip", "okay"] }
     static let rounds = 4
 
     @Published var mouth: Mouth?

@@ -306,6 +306,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updates.target = self
         updates.state = store.updatesOn ? .on : .off
         menu.addItem(updates)
+        let languages = NSMenu()
+        for language in Tongue.allCases {
+            let item = NSMenuItem(title: language.title, action: #selector(chooseLanguage), keyEquivalent: "")
+            item.target = self
+            item.representedObject = language.rawValue
+            item.state = Tongue.app == language ? .on : .off
+            languages.addItem(item)
+        }
+        let language = NSMenuItem(title: L("Language", "Dil"), action: nil, keyEquivalent: "")
+        language.submenu = languages
+        menu.addItem(language)
         for (title, action) in [
             (store.remote.paired ? L("Phone connection…", "Telefon bağlantısı…") : L("Connect my phone…", "Telefonu bağla…"), #selector(showPhone)),
             (L("Tap beside the trackpad…", "Trackpad'in yanına vurma…"), #selector(showKnocks)),
@@ -322,6 +333,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: L("Quit Kavra", "Kavra'dan çık"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    @objc private func chooseLanguage(_ item: NSMenuItem) {
+        (item.representedObject as? String).flatMap(Tongue.init).map(store.speak)
     }
 
     @objc private func toggleDoor() {

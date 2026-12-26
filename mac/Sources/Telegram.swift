@@ -23,10 +23,13 @@ struct Telegram {
         var file: String?
         var name: String?
         var voice: String?
+        /// Set by the shared bot for a button of its menu.
+        var feature: String?
 
         init?(_ raw: JSON) {
             guard let update = Telegram.number(raw["update_id"]) else { return nil }
             self.update = update
+            feature = raw["feature"] as? String
             let query = raw["callback_query"] as? JSON
             guard let message = (query?["message"] ?? raw["message"]) as? JSON, let place = message["chat"] as? JSON,
                   let chat = Telegram.number(place["id"]), let from = (query ?? message)["from"] as? JSON, let sender = Telegram.number(from["id"]) else { return nil }
@@ -71,7 +74,7 @@ struct Telegram {
     }
 
     func call(_ method: String, _ body: JSON = [:], wait: Double = 20) -> (result: Any?, code: Int) {
-        var request = self.request(shared && method != "pair" && method != "forget" ? "call/" + method : method, wait: wait)
+        var request = self.request(shared && !["pair", "forget", "state"].contains(method) ? "call/" + method : method, wait: wait)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)

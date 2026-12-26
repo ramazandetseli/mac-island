@@ -1,5 +1,7 @@
 import AppKit
+import AVFoundation
 import CoreImage
+import Speech
 import SwiftUI
 
 enum Desk {
@@ -93,6 +95,23 @@ extension Store: RemoteHost {
         }
     }
 
+    /// What this Mac can do right now, for the list in relay/features.js. "off" is added when the phone may only look.
+    var abilities: [String: String] {
+        let sees = CGPreflightScreenCaptureAccess() ? "on" : "permission"
+        let hands = Hands.allowed ? "on" : "permission"
+        let camera = AVCaptureDevice.default(for: .video) == nil ? "hardware" : [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) ? "permission" : "on"
+        let speech = [.denied, .restricted].contains(SFSpeechRecognizer.authorizationStatus())
+        return [
+            "live_screen_view": sees, "screenshot": sees, "remote_control": hands, "selfie": camera,
+            "screen_jobs": hasClaude ? hands : "setup", "process_management": hasClaude ? "on" : "setup",
+            "voice_message": speech ? "permission" : "on", "file_management": "on", "file_receive": "on", "clipboard": "on",
+            "system_monitoring": "on", "weekly_report": "on", "music_control": "on", "lock_computer": "on",
+            "lip_reading": camera != "on" ? camera : lipsOn || commandsOn ? "on" : "switched_off",
+            "body_taps": Motion.present ? (knocksOn ? "on" : "switched_off") : "hardware",
+            "own_bar": "unsupported", "own_search": "unsupported",
+        ]
+    }
+
     var shelfFiles: [URL] { shelf.filter { FileManager.default.fileExists(atPath: $0.path) } }
 
     func describe(_ done: @escaping (String) -> Void) {
@@ -100,6 +119,7 @@ extension Store: RemoteHost {
         DispatchQueue.global(qos: .userInitiated).async {
             let power = Desk.power
             DispatchQueue.main.async {
+                let text: String = Tongue.toPhone {
                 var lines: [String] = []
                 if let power { lines.append(L("Battery \(power.percent)%", "Pil %\(power.percent)") + (power.charging ? L(", plugged in", ", şarjda") : "")) }
                 lines.append(Desk.locked ? L("Locked", "Kilitli") : L("Unlocked, \(front) in front", "Açık, önde \(front) var"))
@@ -110,7 +130,9 @@ extension Store: RemoteHost {
                 for left in [Tool.claude, .codex, .antigravity].flatMap(self.lefts) { lines.append(L("Left in ", "Kalan ") + left.text(renews: true)) }
                 if self.snapshot.total > 0 { lines.append(L("Tokens today: ", "Bugünkü token: ") + short(self.snapshot.total, turkish: turkish)) }
                 if let song = self.showsSong { lines.append((song.playing ? L("Playing: ", "Çalıyor: ") : L("Paused: ", "Duraklatıldı: ")) + song.title) }
-                done(lines.joined(separator: "\n"))
+                return lines.joined(separator: "\n")
+                }
+                done(text)
             }
         }
     }
@@ -177,8 +199,8 @@ extension Store: RemoteHost {
         DispatchQueue.global(qos: .userInitiated).async {
             let sound = Scribe.sound(voice)
             DispatchQueue.main.async {
-                guard let sound else { return done(nil, L("I could not open this voice message.", "Bu sesli mesajı açamadım.")) }
-                self.scribe.begin(said: { text, end in if end { done(text, nil) } }, failed: { done(nil, $0) })
+                guard let sound else { return done(nil, P("I could not open this voice message.", "Bu sesli mesajı açamadım.")) }
+                Tongue.toPhone { self.scribe.begin(said: { text, end in if end { done(text, nil) } }, failed: { done(nil, $0) }) }
                 sound.forEach(self.scribe.feed)
                 self.scribe.end(wait: 60)
             }
@@ -287,14 +309,14 @@ extension Store: LiveHost {
 
     func openLive(proof: Live.Proof, chat: Int64, ready: @escaping (String) -> Void, ended: @escaping (Live.End) -> Void) -> String? {
         if Desk.locked {
-            return L("The Mac is locked, so there is no screen to show. Unlock it there first. To stop it locking by itself, turn on Keep the screen on for my phone in Kavra's menu.",
+            return P("The Mac is locked, so there is no screen to show. Unlock it there first. To stop it locking by itself, turn on Keep the screen on for my phone in Kavra's menu.",
                      "Mac kilitli, gösterecek ekran yok. Önce kilidi oradan aç. Kendi kendine kilitlenmesin istersen Kavra'nın menüsünden Telefon için ekran hep açık kalsın'ı seç.")
         }
         guard CGPreflightScreenCaptureAccess() else {
             CGRequestScreenCaptureAccess()
-            return L("On the Mac, allow Kavra under Privacy, Screen Recording, open Kavra again, then press Live screen.", "Mac'te Gizlilik, Ekran Kaydı bölümünden Kavra'ya izin ver, Kavra'yı kapatıp aç, sonra yine Canlı ekran'a bas.")
+            return P("On the Mac, allow Kavra under Privacy, Screen Recording, open Kavra again, then press Live screen.", "Mac'te Gizlilik, Ekran Kaydı bölümünden Kavra'ya izin ver, Kavra'yı kapatıp aç, sonra yine Canlı ekran'a bas.")
         }
-        guard let tool = liveTool else { return L("The connection tool is missing.", "Bağlantı programı bulunamadı.") }
+        guard let tool = liveTool else { return P("The connection tool is missing.", "Bağlantı programı bulunamadı.") }
         DispatchQueue.global().async { _ = Desk.run("/usr/bin/caffeinate", ["-u", "-t", "2"]) }
         live.open(tool: tool, proof: proof, chat: chat, ready: ready, ended: ended)
         return nil
@@ -312,7 +334,7 @@ extension Store: LiveHost {
 
     func act(_ act: Act) -> (Double, Double)? { touch.perform(act) }
 
-    func listen(said: @escaping (String, Bool) -> Void, failed: @escaping (String) -> Void) { scribe.begin(said: said, failed: failed) }
+    func listen(said: @escaping (String, Bool) -> Void, failed: @escaping (String) -> Void) { Tongue.toPhone { scribe.begin(said: said, failed: failed) } }
 
     func sound(_ data: Data) { scribe.feed(data) }
 

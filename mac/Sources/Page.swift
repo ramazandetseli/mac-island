@@ -2,7 +2,7 @@ import Foundation
 
 enum Page {
     static func html(mark: String) -> String {
-        source.replacingOccurrences(of: "MARK", with: mark)
+        source.replacingOccurrences(of: "MARK", with: mark).replacingOccurrences(of: "TONGUE", with: Tongue.phoneTurkish ? "tr" : "en")
     }
 
     private static let source = #"""
@@ -76,7 +76,7 @@ textarea { width: 100%; font: inherit; color: inherit; background: #242a33; bord
 <script src="https://telegram.org/js/telegram-web-app.js" nonce="MARK"></script>
 <script nonce="MARK">
 const $ = id => document.getElementById(id), app = window.Telegram?.WebApp, all = $("all"), stage = $("stage"), film = $("film"), pen = film.getContext("2d")
-const turkish = (app?.initDataUnsafe?.user?.language_code || navigator.language || "").startsWith("tr"), L = (en, tr) => turkish ? tr : en
+const turkish = "TONGUE" === "tr", L = (en, tr) => turkish ? tr : en
 document.documentElement.lang = turkish ? "tr" : "en"
 const names = {
   mode: L("Trackpad mode", "Trackpad modu"), left: L("Window on the left", "Soldaki pencere"), right: L("Window on the right", "Sağdaki pencere"), up: L("All windows", "Tüm pencereler"),

@@ -7,7 +7,7 @@ final class Ears {
     var failed: () -> Void = {}
 
     private let engine = AVAudioEngine()
-    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: turkish ? "tr-TR" : "en-US"))
+    private var recognizer: SFSpeechRecognizer? { SFSpeechRecognizer(locale: Locale(identifier: turkish ? "tr-TR" : "en-US")) }
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private var words = ""

@@ -12,12 +12,6 @@ enum Peek: Equatable {
     case note(String)
 }
 
-let turkish = Locale.preferredLanguages.first?.hasPrefix("tr") ?? false
-
-func L(_ english: String, _ local: String) -> String {
-    turkish ? local : english
-}
-
 final class Store: ObservableObject {
     @Published var mode = Mode.closed
     @Published var snapshot = Snapshot()
@@ -504,9 +498,18 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         }
     }
 
+    /// Everything on the screen is said anew in this language.
+    func speak(_ language: Tongue) {
+        Tongue.app = language
+        objectWillChange.send()
+        resize(size)
+        remote.tellState()
+    }
+
     func startPilot(listening: Bool) {
         guard commandsOn, [.closed, .peek, .home, .listen, .pilot].contains(mode) else { return }
         enterPilot()
+        pilot.phone = false
         if listening { pilot.hear() } else { pilot.suggest() }
     }
 
@@ -660,12 +663,13 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
     }
 
     func steer(to goal: String) -> String? {
-        if Desk.locked { return L("The Mac is locked, so I cannot use its screen. Coding jobs still work.", "Mac kilitli, ekranını kullanamam. Kod işleri yine de çalışır.") }
-        if !Hands.allowed { return L("Allow Kavra under Accessibility on the Mac first.", "Önce Mac'te Erişilebilirlik bölümünden Kavra'ya izin ver.") }
-        guard [.closed, .peek, .home, .listen].contains(mode) else { return L("The Mac is in the middle of something else.", "Mac şu an başka bir şeyin ortasında.") }
+        if Desk.locked { return P("The Mac is locked, so I cannot use its screen. Coding jobs still work.", "Mac kilitli, ekranını kullanamam. Kod işleri yine de çalışır.") }
+        if !Hands.allowed { return P("Allow Kavra under Accessibility on the Mac first.", "Önce Mac'te Erişilebilirlik bölümünden Kavra'ya izin ver.") }
+        guard [.closed, .peek, .home, .listen].contains(mode) else { return P("The Mac is in the middle of something else.", "Mac şu an başka bir şeyin ortasında.") }
         pilot.stop()
         steered = true
         enterPilot()
+        pilot.phone = true
         pilot.begin(goal)
         return nil
     }
@@ -855,11 +859,12 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
     private func warn() {
         guard limitsOn else { return }
         var alarm = UserDefaults.standard.data(forKey: "alarm").flatMap { try? JSONDecoder().decode(Alarm.self, from: $0) } ?? Alarm()
+        var same = alarm
         let news = alarm.news([Tool.claude, .codex, .antigravity].flatMap(lefts))
         guard !news.isEmpty else { return }
         UserDefaults.standard.set(try? JSONEncoder().encode(alarm), forKey: "alarm")
         if let first = news.first { tell(first) }
-        remote.tell(news.joined(separator: "\n"))
+        remote.tell(Tongue.toPhone { same.news([Tool.claude, .codex, .antigravity].flatMap(lefts)) }.joined(separator: "\n"))
     }
 
     func toggleQuota() {
