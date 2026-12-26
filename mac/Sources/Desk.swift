@@ -239,8 +239,17 @@ struct PhoneView: View {
         if store.remote.link != nil {
             return L("Point the camera at the code, open Telegram and press Start. The code works for 10 minutes.", "Kamerayı koda tut, Telegram'ı aç, Başlat'a bas. Kod 10 dakika geçerli.")
         }
+        if store.remote.paired, store.remote.shared {
+            let who = store.remote.saved.person ?? ""
+            return (who.isEmpty ? "" : L("Person: \(who). ", "Bağlı kişi: \(who). ")) + "Bot: @\(store.remote.saved.bot)\n"
+                + (store.remote.full ? L("Your phone may do everything: give jobs, see and use the screen, get files. Whoever runs the shared bot could in theory do the same.", "Telefonun her şeyi yapabilir: iş verir, ekranı görür ve kullanır, dosya alır. Ortak botu işleten kişi de teoride bunları yapabilir.")
+                    : L("Your phone may look: news when a job is done, limits, your week, music. Jobs, the screen and files are closed. If you open them, whoever runs the shared bot could in theory use them too.", "Telefonun bakabilir: iş bitince haber, limitler, karne, müzik. İş vermek, ekran ve dosyalar kapalı. Açarsan, ortak botu işleten kişi de teoride bunları kullanabilir."))
+        }
         if store.remote.paired {
             return L("Bot: @\(store.remote.saved.bot)\nWrite to it from Telegram. Keep the lid open, or the Mac sleeps.", "Bot: @\(store.remote.saved.bot)\nTelegram'dan ona yaz. Kapağı açık bırak, yoksa Mac uyur.")
+        }
+        if Relay.home != nil, !store.ownBot {
+            return L("Get news when a job is done, see your limits and run this Mac from Telegram. You only reach your own Mac. One scan, no account, no key.", "İş bitince haber al, limitlerine bak, bu Mac'i Telegram'dan yönet. Sadece kendi Mac'ine ulaşırsın. Bir kod okut, yeter: hesap da anahtar da istemez.")
         }
         return L("1. Open BotFather in Telegram and send /newbot.\n2. Give it a name, then a user name that ends in bot.\n3. Press Enter the key and type or paste what it gives you.",
                  "1. Telegram'da BotFather'ı aç, /newbot yaz.\n2. Bir ad ver, sonra sonu bot ile biten bir kullanıcı adı.\n3. Anahtarı gir'e bas, verdiği anahtarı yaz ya da yapıştır.")
@@ -251,8 +260,15 @@ struct PhoneView: View {
             Button(L("Open Telegram here", "Bu Mac'te aç")) { URL(string: link).map { _ = NSWorkspace.shared.open($0) } }.buttonStyle(Pill(strong: false))
             Button(L("Close", "Kapat")) { store.closePilot() }.buttonStyle(Pill(strong: false))
         } else if store.remote.paired {
+            if store.remote.shared {
+                Button(store.remote.full ? L("Only look", "Sadece baksın") : L("Allow everything", "Her şeye izin ver")) { store.remote.allow(!store.remote.full) }.buttonStyle(Pill(strong: false))
+            }
             Button(L("Disconnect", "Bağlantıyı kaldır")) { store.remote.forget() }.buttonStyle(Pill(strong: false))
             Button(L("Close", "Kapat")) { store.closePilot() }.buttonStyle(Pill(strong: true))
+        } else if Relay.home != nil, !store.ownBot {
+            Button(L("Connect", "Bağla")) { store.sharePhone() }.buttonStyle(Pill(strong: true))
+            Button(L("Use my own bot", "Kendi botumu kullan")) { store.ownBot = true }.buttonStyle(Pill(strong: false))
+            Button(L("Close", "Kapat")) { store.closePilot() }.buttonStyle(Pill(strong: false))
         } else {
             Button(L("Open BotFather", "BotFather'ı aç")) { URL(string: "https://t.me/BotFather").map { _ = NSWorkspace.shared.open($0) } }.buttonStyle(Pill(strong: false))
             Button(L("Enter the key", "Anahtarı gir")) { store.enterKey() }.buttonStyle(Pill(strong: true))
@@ -270,7 +286,7 @@ extension Store: LiveHost {
         Tunnel.download(to: tools) { good in DispatchQueue.main.async { done(good) } }
     }
 
-    func openLive(token: String, chat: Int64, ready: @escaping (String) -> Void, ended: @escaping (Live.End) -> Void) -> String? {
+    func openLive(proof: Live.Proof, chat: Int64, ready: @escaping (String) -> Void, ended: @escaping (Live.End) -> Void) -> String? {
         if Desk.locked {
             return L("The Mac is locked, so there is no screen to show. Unlock it there first. To stop it locking by itself, turn on Keep the screen on for my phone in Kavra's menu.",
                      "Mac kilitli, gösterecek ekran yok. Önce kilidi oradan aç. Kendi kendine kilitlenmesin istersen Kavra'nın menüsünden Telefon için ekran hep açık kalsın'ı seç.")
@@ -281,7 +297,7 @@ extension Store: LiveHost {
         }
         guard let tool = liveTool else { return L("The connection tool is missing.", "Bağlantı programı bulunamadı.") }
         DispatchQueue.global().async { _ = Desk.run("/usr/bin/caffeinate", ["-u", "-t", "2"]) }
-        live.open(tool: tool, token: token, chat: chat, ready: ready, ended: ended)
+        live.open(tool: tool, proof: proof, chat: chat, ready: ready, ended: ended)
         return nil
     }
 

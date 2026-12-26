@@ -54,7 +54,7 @@ protocol RemoteHost: AnyObject {
     func stopPilot()
     var liveTool: String? { get }
     func fetchLive(_ done: @escaping (Bool) -> Void)
-    func openLive(token: String, chat: Int64, ready: @escaping (String) -> Void, ended: @escaping (Live.End) -> Void) -> String?
+    func openLive(proof: Live.Proof, chat: Int64, ready: @escaping (String) -> Void, ended: @escaping (Live.End) -> Void) -> String?
     func closeLive()
     func mirror(_ card: [String: Any])
 }
@@ -66,6 +66,12 @@ final class Remote {
         var chat: Int64?
         var on = false
         var menu: Int?
+        /// The server of the shared bot. Without it, the bot is the person's own.
+        var relay: String?
+        var botID: Int64?
+        var person: String?
+        /// Whether the phone may do things on this Mac, or only look. An own bot may do everything.
+        var full: Bool?
     }
 
     enum Menu: CaseIterable {
@@ -120,7 +126,10 @@ final class Remote {
     private var file: URL { folder.appendingPathComponent("remote.json") }
     private var queueFile: URL { folder.appendingPathComponent("queue.json") }
     private var asks: URL { folder.appendingPathComponent("asks") }
-    private var telegram: Telegram { Telegram(token: saved.token, base: base) }
+    private var telegram: Telegram { Telegram(token: saved.token, base: saved.relay ?? base, shared: saved.relay != nil) }
+    private var relay: Relay?
+    var shared: Bool { saved.relay != nil }
+    var full: Bool { !shared || saved.full == true }
     var paired: Bool { saved.chat != nil && !saved.token.isEmpty }
     var active: Bool { saved.on && paired }
     var busy: Bool { jobs.contains { $0.state == .running } }
@@ -172,6 +181,43 @@ final class Remote {
         }
     }
 
+    /// Asks the server of the shared bot for a link. Whoever opens it in Telegram within 10 minutes is this Mac's person.
+    func share(done: @escaping (Bool) -> Void) {
+        guard let home = Relay.home else { return done(false) }
+        let secret = shared && saved.relay == home && !saved.token.isEmpty ? saved.token : Relay.secret()
+        let ask = Telegram(token: secret, base: home, shared: true)
+        let name = Host.current().localizedName ?? "Mac"
+        sender.async {
+            let result = ask.call("pair", ["name": name]).result as? Telegram.JSON
+            DispatchQueue.main.async {
+                guard let link = result?["link"] as? String, link.hasPrefix("https://t.me/"), let bot = result?["bot"] as? String else { return done(false) }
+                self.halt()
+                self.saved = Saved(token: secret, bot: bot, chat: nil, on: true, relay: home, botID: Telegram.number(result?["id"]))
+                self.save()
+                self.link = link
+                self.listen()
+                self.changed()
+                done(true)
+            }
+        }
+    }
+
+    func allow(_ full: Bool) {
+        saved.full = full
+        save()
+        if full { greet(L("On: from here you can now give jobs, see the screen and get files.", "Açıldı: artık buradan iş verebilir, ekranı görebilir, dosya alabilirsin.")) } else {
+            halt()
+            listen()
+            tell(L("Off: from here you can now only look.", "Kapatıldı: artık buradan sadece bakabilirsin."))
+        }
+        changed()
+    }
+
+    private func closed() {
+        tell(L("Your phone may only look for now. To give jobs, see the screen or get files, open Phone connection in Kavra's menu on the Mac and press Allow everything.",
+               "Telefonun şimdilik sadece bakabiliyor. İş vermek, ekranı görmek ya da dosya almak için Mac'te Kavra'nın menüsünden Telefon bağlantısı'nı aç, Her şeye izin ver'e bas."))
+    }
+
     func invite() {
         let letters = Array("abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789")
         code = String((0..<20).map { _ in letters.randomElement()! })
@@ -182,6 +228,10 @@ final class Remote {
     }
 
     func forget() {
+        if shared {
+            let telegram = telegram
+            sender.async { _ = telegram.call("forget") }
+        }
         halt()
         saved = Saved()
         link = nil
@@ -244,6 +294,8 @@ final class Remote {
 
     private func halt() {
         round += 1
+        relay?.stop()
+        relay = nil
         host?.closeLive()
         cards = []
         if !queue.wishes.isEmpty { queue.paused = true }
@@ -258,6 +310,15 @@ final class Remote {
         let current = round
         let telegram = telegram
         problem = nil
+        relay?.stop()
+        relay = nil
+        if shared {
+            relay = Relay(telegram) { [weak self] news in
+                guard let self, self.round == current else { return }
+                self.take(news, current)
+            }
+            return
+        }
         DispatchQueue.global(qos: .utility).async {
             var offset: Int64 = 0
             var pause = 2.0
@@ -283,9 +344,30 @@ final class Remote {
         guard round == current else { return }
         halt()
         saved.on = false
+        if shared { saved = Saved() }
         save()
         problem = L("Telegram no longer accepts the key. Connect your phone again.", "Telegram anahtarı artık kabul etmiyor. Telefonu yeniden bağla.")
         changed()
+    }
+
+    private func take(_ news: Relay.News, _ current: Int) {
+        switch news {
+        case .update(let raw): Telegram.Incoming(raw).map(take)
+        case .paired(let chat, let person), .hello(let chat?, let person):
+            guard saved.chat == nil else { return }
+            link = nil
+            saved.chat = chat
+            saved.person = person
+            save()
+            welcome()
+            changed()
+        case .hello(nil, _) where saved.chat != nil: lose(current)
+        case .hello: break
+        case .forgotten:
+            guard saved.chat == nil else { return lose(current) }
+            // Nobody opened the link in time.
+            forget()
+        }
     }
 
     private func take(_ news: Telegram.Incoming) {
@@ -309,9 +391,10 @@ final class Remote {
             follow = nil
             return choose(menu)
         }
+        if !full, text.hasPrefix("/is") || text.hasPrefix("/iş") || text.hasPrefix("/job") { return closed() }
         if let job = jobs.first(where: { $0.card != nil && $0.card == news.answers }), job.state != .running {
             follow = nil
-            return launch(job, text)
+            return full ? launch(job, text) : closed()
         }
         if follow != nil { return write(text) }
         if let word = text.split(maxSplits: 1, whereSeparator: \.isWhitespace).first, ["/is", "/iş", "/job"].contains(word.lowercased()) {
@@ -322,7 +405,7 @@ final class Remote {
         let id = next
         next += 1
         note(id, text, [])
-        tell(L("Copied to the Mac's clipboard.", "Mac'in panosuna kopyaladım."), [[.init(title: L("Give it to Claude as a job", "Claude'a iş olarak ver"), data: "task:\(id)")]])
+        tell(L("Copied to the Mac's clipboard.", "Mac'in panosuna kopyaladım."), !full ? [] : [[.init(title: L("Give it to Claude as a job", "Claude'a iş olarak ver"), data: "task:\(id)")]])
     }
 
     private func listen(_ voice: String, answers: Int64?) {
@@ -345,13 +428,13 @@ final class Remote {
         if let job = jobs.first(where: { $0.card != nil && $0.card == answers }) ?? follow, job.state != .running {
             follow = nil
             rewrite(message, heard)
-            return launch(job, text)
+            return full ? launch(job, text) : closed()
         }
         host?.copy(text)
         let id = next
         next += 1
         note(id, text, [])
-        rewrite(message, heard + "\n\n" + L("It is on the Mac's clipboard too.", "Mac'in panosuna da kopyaladım."), [
+        rewrite(message, heard + "\n\n" + L("It is on the Mac's clipboard too.", "Mac'in panosuna da kopyaladım."), !full ? [] : [
             [.init(title: L("Give it to Claude as a job", "Claude'a iş olarak ver"), data: "task:\(id)")],
             [.init(title: L("Type it on the Mac", "Mac'e yaz"), data: "type:\(id)"), .init(title: L("Type and send", "Yaz ve gönder"), data: "send:\(id)")],
         ])
@@ -394,11 +477,16 @@ final class Remote {
     }
 
     private func welcome() {
+        if !full {
+            return greet(L("Connected to \(Host.current().localizedName ?? "your Mac"). I tell you when a job is done and when a limit runs low. Use the buttons for the rest. What you write here is copied to the Mac's clipboard.\n\nTo give jobs, see the screen or get files too, press Allow everything in Kavra on the Mac.",
+                           "\(Host.current().localizedName ?? "Mac'in") bağlandı. İş bitince ve limit azalınca haber veririm. Gerisi için alttaki düğmeleri kullan. Buraya yazdığın Mac'in panosuna kopyalanır.\n\nİş vermek, ekranı görmek ve dosya almak da istersen Mac'te Kavra'dan Her şeye izin ver'e bas."))
+        }
         greet(L("Connected to your Mac. What you write here is copied to the Mac's clipboard. To give Claude a job, start with /job. Use the buttons for the rest.",
                "Mac'ine bağlandın. Buraya yazdığın her şey Mac'in panosuna kopyalanır. Claude'a iş vermek için başına /is yaz. Gerisi için alttaki düğmeleri kullan."))
     }
 
     private func choose(_ menu: Menu) {
+        if !full, [.live, .selfie, .screen, .shelf].contains(menu) { return closed() }
         switch menu {
         case .live: showLive()
         case .status:
@@ -434,6 +522,7 @@ final class Remote {
     private func pressed(_ data: String, on message: Int64) {
         let parts = data.split(separator: ":").map(String.init)
         let first = parts.dropFirst().first ?? ""
+        if !full, !["song", "vol", "drop", "stop", "no", "dark", "halt"].contains(parts.first ?? "") { return closed() }
         switch parts.first {
         case "go", "now", "line":
             guard let id = Int(first), let draft = drafts.removeValue(forKey: id), let index = parts.last.flatMap(Int.init) else { return }
@@ -580,7 +669,7 @@ final class Remote {
                         [[.init(title: L("Download", "İndir"), data: "tool"), .init(title: L("No", "Hayır"), data: "drop:0")]])
         }
         host.closeLive()
-        let refusal = host.openLive(token: saved.token, chat: chat, ready: { link in
+        let refusal = host.openLive(proof: saved.relay == nil ? .key(saved.token) : .bot(saved.botID ?? 0), chat: chat, ready: { link in
             self.tell(L("The live screen is ready. If the page does not load, wait a minute and press Reload.", "Canlı ekran hazır. Sayfa açılmazsa bir dakika bekleyip Yeniden Yükle'ye bas."), [[.init(title: L("Open the screen", "Ekranı aç"), app: link)], [.init(title: L("Close it", "Kapat"), data: "dark")]]) { self.liveCard = $0 }
         }, ended: { end in
             let text: String
@@ -897,7 +986,7 @@ final class Remote {
         next += 1
         jobs.append(job)
         if jobs.count > 20, let old = jobs.firstIndex(where: { $0.state != .running }) { jobs.remove(at: old) }
-        tell(text, [[.init(title: L("Go on", "Devam et"), data: "more:\(job.id)")]]) { job.card = $0 }
+        tell(text, full ? [[.init(title: L("Go on", "Devam et"), data: "more:\(job.id)")]] : []) { job.card = $0 }
     }
 
     func owns(_ session: String) -> Bool {

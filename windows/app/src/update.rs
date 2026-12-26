@@ -7,6 +7,9 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread::{park_timeout, sleep};
 use std::time::Duration;
+use windows::core::{w, HSTRING, PCWSTR};
+use windows::Win32::Foundation::{LPARAM, WPARAM};
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW, WM_CLOSE};
 use windows::Win32::Security::Cryptography::{BCryptHash, BCRYPT_SHA256_ALG_HANDLE};
 
 const PLACE: &str = "https://api.github.com/repos/ramazandetseli/mac-island/releases/latest";
@@ -105,8 +108,18 @@ fn install(release: &Release) -> Result<(), String> {
         offer.share = Some(1.0);
     }
     news();
-    // The installer closes Kavra, brings the Windows taskbar back, changes the files and starts Kavra again.
-    Command::new(&file).args(["/P", "/UPDATE", "/R"]).spawn().map(|_| ()).map_err(|trouble| trouble.to_string())
+    // Kavra goes away first, so that its files are free. The installer changes them and starts it again.
+    let line = format!("/D /C \"ping -n 4 127.0.0.1 >nul & \"{}\" /P /UPDATE /R\"", file.display());
+    Command::new("cmd").raw_arg(line).creation_flags(0x0800_0000).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|trouble| trouble.to_string())?;
+    sleep(Duration::from_millis(900));
+    unsafe {
+        for (class, title) in [(PCWSTR::null(), HSTRING::from(words::l("Kavra settings", "Kavra ayarları"))), (w!("KavraBar"), HSTRING::from("Kavra Bar"))] {
+            if let Ok(window) = FindWindowW(class, &title) {
+                let _ = PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn digest(file: &Path) -> Option<String> {

@@ -69,6 +69,9 @@ final class Store: ObservableObject {
     @Published var crowded = false
     var measureCrowd: () -> Void = {}
     @Published var release: Release?
+    @Published var ownBot = false
+    /// Kavra --pair connects a phone to the shared bot and prints the link.
+    static let pairNow = "--pair"
     @Published var loading: Double?
     let updater = Updater()
     @Published var updatesOn = UserDefaults.standard.object(forKey: "updates") as? Bool ?? true {
@@ -297,7 +300,8 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         }
         motion.felt = { [weak self] sound, time in self?.feel(sound, at: time) }
         if knocksOn { motion.start() }
-        if remote.active { prepareSenses() }
+        if remote.active, remote.full { prepareSenses() }
+        if CommandLine.arguments.contains(Self.pairNow) { remote.share { good in print(good ? self.remote.link ?? "" : "no answer"); fflush(stdout) } }
         keepLimits()
         if quotaOn { connectQuota(true) }
         stayAwake()
@@ -514,7 +518,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
 
     private func phoneChanged() {
         phoneTick += 1
-        if remote.active { prepareSenses() }
+        if remote.active, remote.full { prepareSenses() }
         phoneNote = remote.problem
         if mode == .phone { resize(size) }
         stayAwake()
@@ -593,7 +597,15 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
 
     func showPhone() {
         phoneNote = remote.problem
+        ownBot = false
         change(.phone)
+    }
+
+    func sharePhone() {
+        phoneNote = L("Asking for a link…", "Bağlantı hazırlanıyor…")
+        remote.share { good in
+            self.phoneNote = good ? nil : L("I could not reach the bot's server. This network may block it. Try your phone's hotspot.", "Botun sunucusuna ulaşamadım. Bu ağ engelliyor olabilir. Telefonunun internetini paylaşıp dene.")
+        }
     }
 
     @MainActor func enterKey() {
@@ -638,7 +650,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
     }
 
     private func stayAwake() {
-        let wanted = remote.active && (remote.busy || Desk.power.map { $0.charging || $0.percent > 20 } ?? true)
+        let wanted = remote.active && remote.full && (remote.busy || Desk.power.map { $0.charging || $0.percent > 20 } ?? true)
         if wanted, awake == nil {
             awake = ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled], reason: "Kavra is controlled from a phone")
         } else if !wanted, let held = awake {

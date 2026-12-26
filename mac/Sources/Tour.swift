@@ -5,7 +5,7 @@ struct TourView: View {
     @ObservedObject var store: Store
 
     enum Page: CaseIterable {
-        case hello, glance, door, drop, end
+        case hello, glance, door, drop, phone, end
     }
 
     static let size = CGSize(width: 520, height: 236)
@@ -20,6 +20,13 @@ struct TourView: View {
             HStack(spacing: 8) {
                 if store.tour == .door, !store.doorOn {
                     Button(L("Connect Claude Code", "Claude Code'u bağla")) { store.toggleDoor() }.buttonStyle(Pill(strong: true))
+                    Button(L("Not now", "Şimdi değil")) { store.nextTour() }.buttonStyle(Pill(strong: false))
+                } else if store.tour == .phone, !store.remote.paired {
+                    if let link = store.remote.link {
+                        Button(L("Open Telegram here", "Bu Mac'te aç")) { URL(string: link).map { _ = NSWorkspace.shared.open($0) } }.buttonStyle(Pill(strong: true))
+                    } else {
+                        Button(L("Connect my phone", "Telefonumu bağla")) { store.sharePhone() }.buttonStyle(Pill(strong: true))
+                    }
                     Button(L("Not now", "Şimdi değil")) { store.nextTour() }.buttonStyle(Pill(strong: false))
                 } else {
                     Button(store.tour == .hello ? L("Show me", "Göster") : store.tour == .end ? L("Start", "Başla") : L("Next", "Devam")) { store.nextTour() }.buttonStyle(Pill(strong: true))
@@ -41,6 +48,7 @@ struct TourView: View {
         case .glance: return L("Your limits, always in sight", "Limitlerin hep gözünün önünde")
         case .door: return L("Answer Claude from here", "Claude'a buradan cevap ver")
         case .drop: return L("Drop a file on the notch", "Çentiğe dosya bırak")
+        case .phone: return store.remote.paired ? L("Your phone is connected", "Telefonun bağlandı") : L("Take it with you", "Telefonundan da takip et")
         case .end: return L("That is it", "Hepsi bu")
         }
     }
@@ -53,6 +61,11 @@ struct TourView: View {
             if store.doorOn { return L("Connected. When Claude asks for permission or has a question, it opens here. The terminal still works too.", "Bağlandı. Claude izin isteyince ya da soru sorunca burada açılır. Terminalden de cevap verebilirsin.") }
             return L("When Claude Code asks for permission or has a question, press the answer here. This adds one line to Claude Code's settings.", "Claude Code izin isteyince ya da soru sorunca cevabına buradan bas. Bunun için Claude Code'un ayarına bir satır ekler.")
         case .drop: return L("Turn a PDF into Word, a picture into PNG, keep it for later, or hand it to your AI.", "PDF'i Word'e, resmi PNG'ye çevir, sonrası için rafa koy ya da yapay zekaya ver.")
+        case .phone:
+            if store.remote.paired { return L("I wrote to you in Telegram. The buttons there show your limits, your week and your music. You choose what else the phone may do under Phone connection in the menu.", "Telegram'dan sana yazdım. Oradaki düğmelerle limitlerine, karnene ve müziğine bakarsın. Telefonun başka ne yapabileceğini menüdeki Telefon bağlantısı'ndan seçersin.") }
+            if let note = store.phoneNote { return note }
+            if store.remote.link != nil { return L("Point your phone's camera at the code and press Start in Telegram.", "Telefonunun kamerasını koda tut, Telegram'da Başlat'a bas.") }
+            return L("Kavra's Telegram bot tells you when a job is done or a limit runs low. It answers only about your own Mac. No account, no key.", "Kavra'nın Telegram botu iş bitince ve limit azalınca haber verir. Sana sadece kendi Mac'ini anlatır. Hesap da anahtar da istemez.")
         case .end: return L("Music, phone control, lips and taps are in the ring in the menu bar. You can see this again from there.", "Müzik, telefondan yönetme, dudak okuma ve vuruşlar menü çubuğundaki halkada. Bu turu da oradan tekrar açabilirsin.")
         }
     }
@@ -81,6 +94,12 @@ struct TourView: View {
                 paper("PDF", .ember)
                 Image(systemName: "arrow.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.dim)
                 paper("DOCX", .ice)
+            }
+        case .phone:
+            if let link = store.remote.link, let code = Desk.code(link) {
+                Image(nsImage: code).resizable().frame(width: 104, height: 104).background(Color.light)
+            } else {
+                Image(systemName: store.remote.paired ? "checkmark.circle.fill" : "iphone.radiowaves.left.and.right").font(.system(size: 38)).foregroundStyle(store.remote.paired ? Color.ice : Color.light)
             }
         case .end:
             HStack(spacing: 22) {
@@ -120,6 +139,8 @@ extension Store {
         guard let index = all.firstIndex(of: tour), index + 1 < all.count else { return endTour() }
         var next = all[index + 1]
         if next == .door, !hasClaude { next = .drop }
+        if next == .phone, Relay.home == nil || remote.paired { next = .end }
+        phoneNote = nil
         withAnimation(.easeOut(duration: 0.25)) { tour = next }
     }
 

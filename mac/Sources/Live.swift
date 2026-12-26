@@ -103,14 +103,14 @@ final class Live {
         self.camera = camera
     }
 
-    func open(tool: String, token: String, chat: Int64, ready: @escaping (String) -> Void, ended: @escaping (End) -> Void) {
+    func open(tool: String, proof: Proof, chat: Int64, ready: @escaping (String) -> Void, ended: @escaping (End) -> Void) {
         close()
         round += 1
         let current = round
         let secret = (0..<4).map { _ in String(format: "%08x", UInt32.random(in: .min ... .max)) }.joined()
         began = Date()
         let start = began
-        let wire = Wire(secret: secret, page: { Page.html(mark: $0) }) { [weak self] line in self?.greet(line, round: current, token: token, chat: chat, since: start) }
+        let wire = Wire(secret: secret, page: { Page.html(mark: $0) }) { [weak self] line in self?.greet(line, round: current, proof: proof, chat: chat, since: start) }
         guard wire.start() else { return ended(.blocked("")) }
         self.wire = wire
         self.ended = ended
@@ -165,12 +165,12 @@ final class Live {
 
     private var waiting = Date.distantPast
 
-    private func greet(_ line: Line, round current: Int, token: String, chat: Int64, since: Date) {
+    private func greet(_ line: Line, round current: Int, proof: Proof, chat: Int64, since: Date) {
         var known = false
         line.read({ text in
             guard let raw = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return }
             if known { return self.hear(raw, line) }
-            guard let proof = raw["hello"] as? String, Self.trusted(proof, token: token, chat: chat, since: since) else { return line.close() }
+            guard let hello = raw["hello"] as? String, Self.trusted(hello, by: proof, chat: chat, since: since) else { return line.close() }
             known = true
             self.join(line, video: raw["video"] as? Bool ?? false, round: current)
         }, sound: { data in
@@ -254,20 +254,40 @@ final class Live {
         }
     }
 
-    static func trusted(_ proof: String, token: String, chat: Int64, since: Date, now: Date = Date()) -> Bool {
+    /// How Telegram proves who opened the page: with the own bot's key, or with its signature when the bot is shared and nobody here has the key.
+    enum Proof {
+        case key(String), bot(Int64)
+    }
+
+    /// Telegram's own public key, from core.telegram.org/bots/webapps
+    static var seal = "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d"
+
+    private static func signed(_ text: String, _ signature: String?) -> Bool {
+        guard var letters = signature?.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/") else { return false }
+        while letters.count % 4 != 0 { letters += "=" }
+        let bytes = stride(from: 0, to: seal.count, by: 2).compactMap { UInt8(seal.dropFirst($0).prefix(2), radix: 16) }
+        guard let data = Data(base64Encoded: letters), let key = try? Curve25519.Signing.PublicKey(rawRepresentation: Data(bytes)) else { return false }
+        return key.isValidSignature(data, for: Data(text.utf8))
+    }
+
+    static func trusted(_ hello: String, by proof: Proof, chat: Int64, since: Date, now: Date = Date()) -> Bool {
         var fields: [String: String] = [:]
-        for part in proof.split(separator: "&") {
+        for part in hello.split(separator: "&") {
             let sides = part.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map { $0.replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? "" }
             guard sides.count == 2, fields.updateValue(sides[1], forKey: sides[0]) == nil else { return false }
         }
         guard let hash = fields.removeValue(forKey: "hash"), hash.count == 64 else { return false }
+        func text(_ fields: [String: String]) -> String { fields.sorted { $0.key < $1.key }.map { $0.key + "=" + $0.value }.joined(separator: "\n") }
+        switch proof {
+        case .bot(let id): guard signed("\(id):WebAppData\n" + text(fields.filter { $0.key != "signature" }), fields["signature"]) else { return false }
+        case .key(let token):
         let key = SymmetricKey(data: Data(HMAC<SHA256>.authenticationCode(for: Data(token.utf8), using: SymmetricKey(data: Data("WebAppData".utf8)))))
         func fits(_ fields: [String: String]) -> Bool {
-            let text = fields.sorted { $0.key < $1.key }.map { $0.key + "=" + $0.value }.joined(separator: "\n")
-            let mine = HMAC<SHA256>.authenticationCode(for: Data(text.utf8), using: key).map { String(format: "%02x", $0) }.joined()
+            let mine = HMAC<SHA256>.authenticationCode(for: Data(text(fields).utf8), using: key).map { String(format: "%02x", $0) }.joined()
             return zip(mine.utf8, hash.lowercased().utf8).reduce(0) { $0 | ($1.0 ^ $1.1) } == 0
         }
         guard fits(fields) || fits(fields.filter { $0.key != "signature" }) else { return false }
+        }
         guard let when = fields["auth_date"].flatMap(Double.init), when > since.timeIntervalSince1970 - 300, when < now.timeIntervalSince1970 + 300,
               let user = fields["user"].flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any] else { return false }
         return Telegram.number(user["id"]) == chat

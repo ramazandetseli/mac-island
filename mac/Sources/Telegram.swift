@@ -55,6 +55,14 @@ struct Telegram {
 
     var token: String
     var base = "https://api.telegram.org"
+    /// The token is this Mac's own secret, and base is the server of the shared bot.
+    var shared = false
+
+    func request(_ path: String, wait: Double) -> URLRequest {
+        var request = URLRequest(url: URL(string: shared ? "\(base)/\(path)" : "\(base)/bot\(token)/\(path)")!, timeoutInterval: wait)
+        if shared { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        return request
+    }
 
     static func number(_ value: Any?) -> Int64? { (value as? NSNumber)?.int64Value }
 
@@ -63,7 +71,7 @@ struct Telegram {
     }
 
     func call(_ method: String, _ body: JSON = [:], wait: Double = 20) -> (result: Any?, code: Int) {
-        var request = URLRequest(url: URL(string: "\(base)/bot\(token)/\(method)")!, timeoutInterval: wait)
+        var request = self.request(shared && method != "pair" && method != "forget" ? "call/" + method : method, wait: wait)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
@@ -71,6 +79,13 @@ struct Telegram {
     }
 
     func upload(_ method: String, field: String, chat: Int64, data: Data, name: String, caption: String = "") -> Bool {
+        if shared {
+            var request = self.request(field, wait: 180)
+            request.httpMethod = "POST"
+            request.setValue((try? JSONSerialization.data(withJSONObject: ["name": name, "caption": caption]))?.base64EncodedString(), forHTTPHeaderField: "X-About")
+            request.httpBody = data
+            return answer(to: request, wait: 180).result != nil
+        }
         let border = "kavra-\(UUID().uuidString)"
         var body = Data()
         for (key, value) in [("chat_id", "\(chat)"), ("caption", String(caption.prefix(900)))] {
@@ -79,7 +94,7 @@ struct Telegram {
         let safe = name.replacingOccurrences(of: "\"", with: "'").filter { !$0.isNewline }
         body += Data("--\(border)\r\nContent-Disposition: form-data; name=\"\(field)\"; filename=\"\(safe)\"\r\nContent-Type: application/octet-stream\r\n\r\n".utf8)
         body += data + Data("\r\n--\(border)--\r\n".utf8)
-        var request = URLRequest(url: URL(string: "\(base)/bot\(token)/\(method)")!, timeoutInterval: 180)
+        var request = self.request(method, wait: 180)
         request.httpMethod = "POST"
         request.setValue("multipart/form-data; boundary=\(border)", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
@@ -87,6 +102,10 @@ struct Telegram {
     }
 
     func download(_ file: String) -> (data: Data, name: String)? {
+        if shared {
+            let found = fetch(request("file/" + (file.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? file), wait: 120), wait: 120)
+            return found.code == 200 ? found.data.map { ($0, found.name.removingPercentEncoding ?? "") } : nil
+        }
         guard let info = call("getFile", ["file_id": file]).result as? JSON, let path = info["file_path"] as? String,
               let url = URL(string: "\(base)/file/bot\(token)/\(path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path)"),
               let data = fetch(URLRequest(url: url, timeoutInterval: 120), wait: 120).data else { return nil }
@@ -94,23 +113,23 @@ struct Telegram {
     }
 
     private func answer(to request: URLRequest, wait: Double) -> (result: Any?, code: Int) {
-        let (data, code) = fetch(request, wait: wait)
+        let (data, code, _) = fetch(request, wait: wait)
         let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? JSON
         return (json?["ok"] as? Bool == true ? json?["result"] : nil, code)
     }
 
-    private func fetch(_ request: URLRequest, wait: Double) -> (data: Data?, code: Int) {
+    private func fetch(_ request: URLRequest, wait: Double) -> (data: Data?, code: Int, name: String) {
         let done = DispatchSemaphore(value: 0)
-        var found: (Data?, Int) = (nil, 0)
+        var found: (Data?, Int, String) = (nil, 0, "")
         let task = Self.session.dataTask(with: request) { data, response, _ in
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            found = (code == 0 || (code >= 400 && data == nil) ? nil : data, code)
+            found = (code == 0 || (code >= 400 && data == nil) ? nil : data, code, (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "X-Name") ?? "")
             done.signal()
         }
         task.resume()
         if done.wait(timeout: .now() + wait + 5) == .timedOut {
             task.cancel()
-            return (nil, 0)
+            return (nil, 0, "")
         }
         return found
     }
