@@ -50,7 +50,7 @@ await ask({ text: "/job delete everything" }, says("is not allowed for your phon
 if (windows) await ask({ text: "Live screen" }, says("only on a Mac"), "Windows says what only a Mac has")
 await ask({ text: "/features" }, says("✓ Status"), "it lists what it can do")
 await ask({ data: "~lang:tr" }, says("Türkçe konuşuyorum"), "the bot changes its language"); await nap(1000)
-await ask({ text: "Durum" }, says("Bugün"), "and the computer answers in it"); await ask({ data: "~lang:en" }, says("I speak English"), "and back"); await nap(1000)
+await ask({ text: "Durum" }, one => /Bugün|Açık, önde|Kilitli/.test(one.body.text ?? ""), "and the computer answers in it"); await ask({ data: "~lang:en" }, says("I speak English"), "and back"); await nap(1000)
 app.kill(); await nap(1500)
 await ask({ text: "Status" }, says("is off"), "the relay says when the app is closed")
 app = start(); await nap(9000)
