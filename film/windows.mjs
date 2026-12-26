@@ -41,12 +41,13 @@ await fetch(base)
 console.log(spawnSync("powershell", ["-NoProfile", "-Command", "Set-DisplayResolution -Width 1280 -Height 800 -Force"], { encoding: "utf8" }).stderr?.slice(0, 200))
 await nap(2500); const [wide, high] = (await hand("size")).split(" ").map(Number); console.log("screen", wide, high)
 spawnSync("powershell", ["-NoProfile", "-Command", "Get-ChildItem \"$env:PUBLIC/Desktop\",\"$env:USERPROFILE/Desktop\" -Filter *.lnk | Remove-Item -Force; Get-ChildItem \"$env:ProgramData/Microsoft/Windows/Start Menu/Programs\",\"$env:APPDATA/Microsoft/Windows/Start Menu/Programs\" -Recurse -Include Python*,IDLE*,R*,Blend*,*Private*,*MozillaMaint* | Remove-Item -Force -Recurse"]); await hand("wall", resolve("wall.png")); await hand("clear"); await hand("shut", "System Properties"); await nap(1500)
+spawnSync("taskkill", ["/F", "/FI", "IMAGENAME eq SystemProperties*"]); await hand("shut", "Performance Options"); await hand("shut", "System Properties"); await nap(800)
 spawnSync("taskkill", ["/IM", "notepad.exe", "/F"]); const notes = spawn("notepad.exe", { detached: true, stdio: "ignore" }); notes.unref(); await nap(2500); await hand("clear"); await nap(800)
 const kavra = spawn(program, { env, stdio: "ignore" }); await is(now => now.pill?.join().includes("64"), "the limit", 60000); await nap(4000); await hand("glide", wide * .5, high * .45, 200); await nap(1200)
 
 const scene = async (name, act) => {
   const film = spawn("ffmpeg", ["-y", "-loglevel", "error", "-f", "gdigrab", "-framerate", "30", "-draw_mouse", "1", "-i", "desktop", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "8", "-pix_fmt", "yuv444p", join(out, `${name}-${language}.mkv`)], { stdio: ["pipe", "inherit", "inherit"] })
-  await hand("shut", "System Properties"); await nap(1300); try { await act() } catch (trouble) { console.log("::warning::" + name + ": " + trouble.stack) } await nap(900)
+  await hand("shut", "Performance Options"); await nap(1300); try { await act() } catch (trouble) { console.log("::warning::" + name + ": " + trouble.stack) } await nap(900)
   film.stdin.write("q"); await new Promise(done => film.on("exit", done)); await hand("glide", wide * .5, high * .45, 200); await nap(900)
 }
 await scene("bar", async () => {
