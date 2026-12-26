@@ -69,7 +69,7 @@ final class Pilot: ObservableObject {
         rejected = []
         moves = 0
         if words.isEmpty {
-            note = say("I didn't hear anything. Hold ⌥ and whisper closer to the Mac.", "Bir şey duyamadım. ⌥ tuşunu basılı tut, Mac'e yakın fısılda.")
+            note = self.say("I didn't hear anything. Hold ⌥ and whisper closer to the Mac.", "Bir şey duyamadım. ⌥ tuşunu basılı tut, Mac'e yakın fısılda.")
         } else {
             ponder()
         }
@@ -118,7 +118,7 @@ final class Pilot: ObservableObject {
         queue.async {
             guard self.eyes.look() else { return self.fail(current) }
             let scene = self.eyes.scene
-            let prompt = Plan.prompt(goal: goal, scene: scene, done: done, rejected: rejected, coding: coding, language: tongue ? "Turkish" : "English")
+            let prompt = Plan.prompt(goal: goal, scene: scene, done: done, rejected: rejected, coding: coding, language: self.tongue ? "Turkish" : "English")
             let answer = think(prompt, command: Quiz.command(preferred: .claude, model: model), folder: self.folder)
             guard let plan = answer.flatMap({ Plan.parse($0, scene: scene) }) else { return self.fail(current) }
             DispatchQueue.main.async {
@@ -137,7 +137,7 @@ final class Pilot: ObservableObject {
         DispatchQueue.main.async {
             guard self.turn == current else { return }
             self.busy = false
-            let text = say("No usable answer came back. Try saying it another way.", "İşe yarar bir cevap gelmedi. Başka türlü söylemeyi dene.")
+            let text = self.say("No usable answer came back. Try saying it another way.", "İşe yarar bir cevap gelmedi. Başka türlü söylemeyi dene.")
             self.note = text
             self.news(.stuck(text))
         }
@@ -148,7 +148,7 @@ final class Pilot: ObservableObject {
         chosen = index
         alive()
         waiting = plan.options[index].risk(in: scene) != .free
-        let detail = plan.options[index].label + "\n" + plan.options[index].explain(in: scene, turkish: tongue)
+        let detail = plan.options[index].label + "\n" + plan.options[index].explain(in: scene, turkish: self.tongue)
         news(waiting ? .ask(detail) : .step(detail))
         guard !waiting else { return }
         let current = turn
@@ -166,7 +166,7 @@ final class Pilot: ObservableObject {
     func go() {
         guard !busy, let option = chosenOption else { return }
         guard Hands.allowed else {
-            note = say("Allow Kavra in System Settings, Accessibility.", "Sistem Ayarları, Erişilebilirlik bölümünden Kavra'ya izin ver.")
+            note = self.say("Allow Kavra in System Settings, Accessibility.", "Sistem Ayarları, Erişilebilirlik bölümünden Kavra'ya izin ver.")
             return
         }
         turn += 1
@@ -186,7 +186,7 @@ final class Pilot: ObservableObject {
                 if self.moves >= 15 {
                     self.busy = false
                     self.plan = nil
-                    let text = say("I stopped after 15 moves. Tell me how to go on.", "15 adımdan sonra durdum. Nasıl devam edeyim, söyle.")
+                    let text = self.say("I stopped after 15 moves. Tell me how to go on.", "15 adımdan sonra durdum. Nasıl devam edeyim, söyle.")
                     self.note = text
                     self.news(.stuck(text))
                 } else {
@@ -200,7 +200,7 @@ final class Pilot: ObservableObject {
         reset()
         guard let steps = command.steps else { return }
         guard Hands.allowed else {
-            note = say("Allow Kavra in System Settings, Accessibility.", "Sistem Ayarları, Erişilebilirlik bölümünden Kavra'ya izin ver.")
+            note = self.say("Allow Kavra in System Settings, Accessibility.", "Sistem Ayarları, Erişilebilirlik bölümünden Kavra'ya izin ver.")
             return
         }
         goal = command.goal ?? command.say
@@ -235,7 +235,7 @@ final class Pilot: ObservableObject {
                 guard self.turn == current else { return }
                 self.busy = false
                 self.alive()
-                self.plan = Plan(say: say("Done: \(command.say)", "Yapıldı: \(command.say)"), options: [], done: true)
+                self.plan = Plan(say: self.say("Done: \(command.say)", "Yapıldı: \(command.say)"), options: [], done: true)
             }
         }
     }
