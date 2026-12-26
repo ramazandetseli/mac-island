@@ -16,7 +16,10 @@ class Desk {
 const ann = { id: 11, first_name: "Ann", language_code: "en" }, can = { id: 22, first_name: "Can", last_name: "Öz", language_code: "tr" }
 
 say((await (await fetch(base)).text()).includes("@KavraTestBot") && stage.hook.url === base + "/hook" && stage.hook.secret_token.length === 43, "opening the address connects the bot")
-said.length = 0; await fetch(base); say(!last("setWebhook"), "and only once")
+const face = last("setMyProfilePhoto"), about = await new Response(Buffer.from(face?.body ?? "", "latin1"), { headers: { "Content-Type": face?.type ?? "" } }).formData()
+say(JSON.parse(about.get("photo")).photo === "attach://picture" && about.get("picture").size > 10_000 && last("setMyName").body.name === "Kavra", "the bot gets its picture and name")
+const words = said.filter(one => one.method === "setMyDescription" || one.method === "setMyShortDescription"); say(words.length === 4 && words.every(one => one.body.description?.length <= 512 || one.body.short_description?.length <= 120), "and its words, in two languages, short enough")
+said.length = 0; await fetch(base); say(!last("setWebhook") && !last("setMyName") && !last("setMyProfilePhoto"), "and only once")
 say((await tell(ann, { text: "hi" }, "wrong")).status === 403, "nobody else can play Telegram")
 await tell(ann, { text: "hi" }); say(last("sendMessage").body.text.includes("no computer yet"), "a stranger is told what to do")
 
@@ -53,8 +56,8 @@ await tell(ann, { data: "1~go:1:2" }); say(last("answerCallbackQuery").body.show
 await mac.listen(); await until(() => mac.news.at(-1)?.hello); say(mac.news.at(-1).hello.chat === 11, "it comes back by itself")
 const before = mac.closed; await mac.listen(); say(before === 0, "a new connection takes over"); mac.socket.send("ping"); say(await until(() => mac.news.at(-1) === "pong"), "and is kept awake")
 
-const picture = crypto.getRandomValues(new Uint8Array(60_000)), about = Buffer.from(JSON.stringify({ name: 'çar"şı.png', caption: "Bak şuna" })).toString("base64")
-say((await mac.ask("photo", picture, { headers: { "X-About": about } })).ok, "a picture passes")
+const picture = crypto.getRandomValues(new Uint8Array(60_000)), label = Buffer.from(JSON.stringify({ name: 'çar"şı.png', caption: "Bak şuna" })).toString("base64")
+say((await mac.ask("photo", picture, { headers: { "X-About": label } })).ok, "a picture passes")
 const form = last("sendPhoto"), parsed = await new Response(Buffer.from(form.body, "latin1"), { headers: { "Content-Type": form.type } }).formData(), file = parsed.get("photo")
 say(parsed.get("chat_id") === "11" && parsed.get("caption") === "MacBook\nBak şuna" && file.name === "çar'şı.png" && Buffer.compare(Buffer.from(await file.arrayBuffer()), Buffer.from(picture)) === 0, "whole, with its words, to its own person")
 const voice = await mac.ask("file/abc", undefined, { method: "GET", body: undefined }); say(await voice.text() === "a voice" && decodeURIComponent(voice.headers.get("X-Name")) === "a b.oga", "a file comes without showing the bot's key")

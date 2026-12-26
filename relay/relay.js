@@ -1,6 +1,7 @@
 // One Telegram bot for everybody who uses Kavra. It carries each person's messages to that person's own computers, and only there.
 // Nothing that people write is stored or logged. What is kept: which chat belongs to which computer, and the computer's name.
 import { DurableObject } from "cloudflare:workers"
+import picture from "./profile.jpg"
 
 const MINUTES = 60_000, CODE = 10 * MINUTES
 const encoder = new TextEncoder()
@@ -250,6 +251,35 @@ async function hook(request, env) {
   return new Response("ok")
 }
 
+// What people see before they press Start.
+const profile = {
+  name: "Kavra",
+  short: ["Follow your AI coding tools from your phone. Free and open source: github.com/ramazandetseli/mac-island", "Yapay zeka araçlarını telefonundan takip et. Ücretsiz, açık kaynak: github.com/ramazandetseli/mac-island"],
+  long: [
+    "Kavra lives in your MacBook's notch and on your Windows taskbar. Here it tells you when Claude or another AI tool finishes a job and when a limit runs low, and shows your week.\n\nYou only ever reach your own computer.\n\nTo connect: open Kavra on the computer, go to its phone page, press Connect and scan the code.\n\nNo Kavra yet? github.com/ramazandetseli/mac-island",
+    "Kavra, MacBook'unun çentiğinde ve Windows çubuğunda yaşar. Burada Claude ya da başka bir yapay zeka aracı işini bitirince ve limitin azalınca haber verir, haftalık karneni gösterir.\n\nSadece kendi bilgisayarına ulaşırsın.\n\nBağlamak için: bilgisayarda Kavra'yı aç, telefon bölümüne gir, Bağla'ya bas, kodu okut.\n\nKavra yok mu? github.com/ramazandetseli/mac-island",
+  ],
+}
+
+/// Fills in the bot's picture, name and words. Only when they differ, because Telegram allows few changes a day.
+async function introduce(env) {
+  const now = await result(await telegram(env, "getMyShortDescription"))
+  if (!now || now.short_description === profile.short[0]) return []
+  const form = new FormData()
+  form.append("photo", JSON.stringify({ type: "static", photo: "attach://picture" }))
+  form.append("picture", new Blob([picture], { type: "image/jpeg" }), "kavra.jpg")
+  const packed = new Response(form)
+  const missed = [], set = async (what, method, body) => { if (!await result(await telegram(env, method, body))) missed.push(what) }
+  await set("picture", "setMyProfilePhoto", { type: packed.headers.get("Content-Type"), stream: await packed.arrayBuffer() })
+  await set("name", "setMyName", { name: profile.name })
+  await set("description", "setMyDescription", { description: profile.long[0] })
+  await set("description, tr", "setMyDescription", { description: profile.long[1], language_code: "tr" })
+  await set("short description, tr", "setMyShortDescription", { short_description: profile.short[1], language_code: "tr" })
+  // This one says that everything is done, so it comes last. What is missing is tried again next time.
+  if (!missed.length) await set("short description", "setMyShortDescription", { short_description: profile.short[0] })
+  return missed
+}
+
 /// Opening the address once connects the bot to it.
 async function front(url, env) {
   if (!env.BOT_KEY) return new Response("The bot's key is missing. Add it as the secret BOT_KEY.\nBotun anahtarı eksik. BOT_KEY adıyla gizli değer olarak ekle.", { status: 500 })
@@ -262,7 +292,8 @@ async function front(url, env) {
     await telegram(env, "setMyCommands", { commands: [{ command: "pc", description: "Choose the computer" }] })
     await telegram(env, "setMyCommands", { commands: [{ command: "pc", description: "Bilgisayar seç" }], language_code: "tr" })
   }
-  return new Response(`Kavra's bot is ready: @${me.username}\nKavra'nın botu hazır: @${me.username}\n`)
+  const missed = await introduce(env)
+  return new Response(`Kavra's bot is ready: @${me.username}\nKavra'nın botu hazır: @${me.username}\n${missed.length ? `Telegram did not take yet: ${missed.join(", ")}\n` : ""}`)
 }
 
 export default {

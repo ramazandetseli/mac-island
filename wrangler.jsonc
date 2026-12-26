@@ -5,6 +5,7 @@
   "main": "relay/relay.js",
   "compatibility_date": "2026-06-01",
   "workers_dev": true,
+  "rules": [{ "type": "Data", "globs": ["**/*.jpg"], "fallthrough": true }],
   "vars": { "TELEGRAM": "https://api.telegram.org" },
   "durable_objects": { "bindings": [{ "name": "COMPUTER", "class_name": "Computer" }, { "name": "PERSON", "class_name": "Person" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Computer", "Person"] }],

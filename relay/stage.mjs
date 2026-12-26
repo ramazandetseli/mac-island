@@ -3,7 +3,7 @@ import { createServer } from "node:http"
 import { createTestHarness } from "wrangler"
 
 export const KEY = "123456789:abcdefghijklmnopqrstuvwxyzABCDEFGHI"
-export const stage = { message: 100, hook: null, bad: 0 }
+export const stage = { message: 100, hook: null, short: "", bad: 0 }
 export const say = (good, text) => { console.log((good ? "ok   " : "FAIL ") + text); if (!good) stage.bad++ }
 export const nap = time => new Promise(done => setTimeout(done, time))
 export const until = async (test, time = 4000) => { for (const end = Date.now() + time; Date.now() < end; await nap(20)) if (test()) return true; return false }
@@ -19,6 +19,8 @@ const server = createServer(async (request, answer) => {
   if (method === "getMe") return send({ id: 123456789, username: "KavraTestBot" })
   if (method === "getWebhookInfo") return send({ url: stage.hook?.url ?? "" })
   if (method === "setWebhook") { stage.hook = body; return send(true) }
+  if (method === "getMyShortDescription") return send({ short_description: stage.short })
+  if (method === "setMyShortDescription" && !body.language_code) stage.short = body.short_description
   if (method === "getFile") return send({ file_path: "voice/a b.oga" })
   send(method.startsWith("send") ? { message_id: ++stage.message } : true)
 }).listen(0, "127.0.0.1")
