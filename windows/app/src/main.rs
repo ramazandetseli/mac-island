@@ -8,6 +8,7 @@ mod city;
 mod config;
 mod door;
 mod files;
+mod jobs;
 mod launch;
 mod media;
 mod page;
@@ -154,6 +155,8 @@ fn main() {
     }
     match words.get(1).map(String::as_str) {
         Some("--door") => return door::wait(),
+        Some("--look") => return jobs::guard(),
+        Some("--approve") => return jobs::approve(words.get(2).map_or("", String::as_str)),
         Some("--leave") => {
             door::connect(false);
             return;
@@ -185,6 +188,7 @@ fn main() {
     if let Err(trouble) = bar::run() {
         note(&format!("the bar: {trouble}"));
     }
+    jobs::stop_all();
     taskbar::reserve(HWND(KAVRA.bar.load(Relaxed) as *mut _), None);
     taskbar::restore();
 }

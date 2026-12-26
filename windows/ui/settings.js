@@ -105,11 +105,11 @@ const pages = {
   phone() {
     const button = (text, act, strong) => make("button", { class: strong ? "strong" : "soft", onclick: act }, text)
     if (phone?.connected) {
-      const input = make("input", { type: "checkbox", "aria-label": L("Let it see the screen", "Ekranı görebilsin") }); input.checked = phone.full
+      const input = make("input", { type: "checkbox", "aria-label": L("Jobs and the screen", "İş verme ve ekran") }); input.checked = phone.full
       input.onchange = async () => { await invoke("phone_allow", { on: input.checked }); look() }
       return [make("h1", {}, L("Your phone is connected", "Telefonun bağlı")), make("p", {}, L("Write to the bot in Telegram, or press its buttons. It only answers about your own computers.", "Telegram'da bota yaz ya da düğmelerine bas. Sana sadece kendi bilgisayarlarını anlatır.")),
         row(L("Person", "Bağlı kişi"), make("span", {}, phone.person)), row("Bot", button("@" + phone.bot, () => invoke("telegram", { link: "https://t.me/" + phone.bot }))),
-        row(L("Let it see the screen", "Ekranı görebilsin"), input, L("Off, it gets news when a job is done, limits, your week, music and the lock. If you turn it on, whoever runs the shared bot could in theory ask for a picture of your screen too.", "Kapalıyken iş bitince haber alır, limitlere, karneye ve müziğe bakar, bilgisayarı kilitler. Açarsan, ortak botu işleten kişi de teoride ekranının fotoğrafını isteyebilir.")),
+        row(L("Jobs and the screen", "İş verme ve ekran"), input, L("Off, it gets news when a job is done, limits, your week, music and the lock. On, you can give Claude Code jobs and see the screen. Each command asks on the phone first. Whoever runs the shared bot could in theory do the same, so turn it on only if you trust them.", "Kapalıyken iş bitince haber alır, limitlere, karneye ve müziğe bakar, bilgisayarı kilitler. Açıkken Claude Code'a iş verebilir, ekranı görebilirsin. Her komut önce telefonda sorulur. Ortak botu işleten kişi de teoride aynısını yapabilir, güveniyorsan aç.")),
         row(L("Disconnect", "Bağlantıyı kaldır"), button(L("Disconnect", "Kaldır"), async () => { await invoke("phone_forget"); look() }))]
     }
     if (code) {

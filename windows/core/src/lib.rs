@@ -2,6 +2,7 @@ pub mod antigravity;
 pub mod choices;
 pub mod dock;
 pub mod door;
+pub mod jobs;
 pub mod limits;
 pub mod logs;
 pub mod market;
