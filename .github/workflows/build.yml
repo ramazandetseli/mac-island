@@ -72,7 +72,7 @@ jobs:
         run: |
           taskkill //IM kavra.exe //F || true
           cd ../relay && npm ci --no-audit --no-fund
-          KAVRA_HOME="$RUNNER_TEMP" node play.mjs ../windows/target/release/kavra.exe 2>&1 | tee ../windows/photos/talk.log; result=${PIPESTATUS[0]}
+          node play.mjs ../windows/target/release/kavra.exe 2>&1 | tee ../windows/photos/talk.log; result=${PIPESTATUS[0]}
           { grep FAIL ../windows/photos/talk.log | sed 's/^/::error title=FAIL::/' || true; }; exit $result
       - uses: actions/upload-artifact@v4
         if: always()

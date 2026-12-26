@@ -1,7 +1,7 @@
 //! The phone: Kavra's shared Telegram bot. This computer has a secret of its own at the bot's server, so it only hears and answers its own person.
 use crate::config::{folder, home, note};
 use crate::words::{self, l};
-use crate::{city, lock, media, shell, watch, wire, Facts, KAVRA};
+use crate::{city, jobs, lock, media, shell, watch, wire, Facts, KAVRA};
 use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine};
 use kavra_core::clean;
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,7 @@ pub struct Saved {
     pub bot: String,
     pub chat: i64,
     pub person: String,
-    /// The phone may also see the screen, not only the numbers.
+    /// The phone may also give jobs and see the screen, not only the numbers.
     pub full: bool,
 }
 
@@ -53,12 +53,22 @@ impl Saved {
         (said["ok"] == true).then(|| said["result"].clone())
     }
 
-    fn write(&self, text: &str, markup: Option<Value>) {
+    pub fn write(&self, text: &str, markup: Option<Value>) {
+        self.write_id(text, markup);
+    }
+
+    /// Writes and says which message it became.
+    pub fn write_id(&self, text: &str, markup: Option<Value>) -> i64 {
         let mut body = json!({ "text": text.chars().take(3500).collect::<String>(), "link_preview_options": { "is_disabled": true } });
         if let Some(markup) = markup {
             body["reply_markup"] = markup;
         }
-        self.post("/call/sendMessage", &body);
+        self.post("/call/sendMessage", &body).and_then(|sent| sent["message_id"].as_i64()).unwrap_or(0)
+    }
+
+    pub fn rewrite(&self, message: i64, text: &str, markup: Option<Value>) {
+        let body = json!({ "message_id": message, "text": text.chars().take(3500).collect::<String>(), "reply_markup": markup.unwrap_or(json!({ "inline_keyboard": [] })) });
+        self.post("/call/editMessageText", &body);
     }
 
     fn send_picture(&self, name: &str, data: &[u8]) -> bool {
@@ -89,7 +99,7 @@ pub fn allow(full: bool) {
     if let Some(mut saved) = Saved::load() {
         saved.full = full;
         saved.keep();
-        saved.write(if full { l("On: from here you can now see the screen too.", "Açıldı: artık buradan ekranı da görebilirsin.") } else { l("Off: from here you can no longer see the screen.", "Kapatıldı: artık buradan ekranı göremezsin.") }, None);
+        saved.write(if full { l("On: from here you can now give jobs and see the screen. Start a job with /job and what you want done.", "Açıldı: artık buradan iş verebilir, ekranı görebilirsin. İş vermek için /is yazıp yanına ne istediğini ekle.") } else { l("Off: from here you can now only look.", "Kapatıldı: artık buradan sadece bakabilirsin.") }, None);
     }
 }
 
@@ -118,6 +128,9 @@ pub fn start() {
 pub fn reload() {
     let new = Saved::load();
     let old = std::mem::replace(&mut *lock(&SAVED), new.clone());
+    if !new.as_ref().is_some_and(|new| new.full) {
+        std::thread::spawn(jobs::stop_all);
+    }
     if old.map(|old| old.secret) != new.map(|new| new.secret) {
         wire::cut();
     }
@@ -158,7 +171,7 @@ pub fn connected() -> bool {
     paired().is_some()
 }
 
-fn paired() -> Option<Saved> {
+pub fn paired() -> Option<Saved> {
     lock(&SAVED).clone().filter(|saved| saved.chat != 0)
 }
 
@@ -175,8 +188,8 @@ fn take(news: &Value) {
     welcome(&saved);
 }
 
-fn titles() -> [&'static str; 5] {
-    [l("Status", "Durum"), l("My week", "Karnem"), l("Photo of the screen", "Ekran fotoğrafı"), l("Music", "Müzik"), l("Lock", "Kilitle")]
+fn titles() -> [&'static str; 6] {
+    [l("Jobs", "İşler"), l("Status", "Durum"), l("My week", "Karnem"), l("Photo of the screen", "Ekran fotoğrafı"), l("Music", "Müzik"), l("Lock", "Kilitle")]
 }
 
 fn welcome(saved: &Saved) {
@@ -206,7 +219,17 @@ fn update(update: &Value) {
     }
     if !query.is_null() {
         saved.post("/call/answerCallbackQuery", &json!({ "callback_query_id": query["id"] }));
-        match query["data"].as_str().unwrap_or("") {
+        let data = query["data"].as_str().unwrap_or("");
+        if !data.starts_with("song:") && !data.starts_with("vol:") {
+            if !saved.full && !data.starts_with("drop") && !data.starts_with("stop") && !data.starts_with("no:") {
+                return closed(&saved);
+            }
+            // Some of it takes time, and the line has to go on listening.
+            let (data, message) = (data.to_string(), message["message_id"].as_i64().unwrap_or(0));
+            std::thread::spawn(move || jobs::press(&saved, &data, message));
+            return;
+        }
+        match data {
             "song:back" => drop(media::play("back")),
             "song:toggle" => drop(media::play("toggle")),
             "song:next" => drop(media::play("next")),
@@ -226,8 +249,9 @@ fn update(update: &Value) {
         return welcome(&saved);
     }
     match titles().iter().position(|title| *title == text) {
-        Some(0) => saved.write(&status(), None),
-        Some(1) => {
+        Some(0) => jobs::list(&saved),
+        Some(1) => saved.write(&status(), None),
+        Some(2) => {
             let (facts, marks) = (lock(&KAVRA.facts).clone(), lock(&KAVRA.marks).clone());
             if facts.snapshot.days.iter().all(|day| *day == 0) {
                 return saved.write(l("No tokens in the last 7 days, so there is nothing to draw.", "Son 7 günde token yok, çizecek bir şey çıkmadı."), None);
@@ -237,26 +261,31 @@ fn update(update: &Value) {
                 saved.write(l("I could not send the picture. Try again.", "Resmi gönderemedim. Yeniden dene."), None);
             }
         }
-        Some(2) if !saved.full => saved.write(
-            l("Your phone may only look at the numbers for now. To see the screen, open Phone in Kavra's settings on the computer and switch it on.", "Telefonun şimdilik ekranı göremiyor. Görmek için bilgisayarda Kavra'nın ayarlarından Telefon'u aç, ekran iznini ver."),
-            None,
-        ),
-        Some(2) => {
+        Some(3) if !saved.full => closed(&saved),
+        Some(3) => {
             if !shell::photograph().and_then(|screen| shell::png(&screen)).is_some_and(|png| saved.send_picture("windows.png", &png)) {
                 saved.write(l("I could not take the picture. The computer may be locked.", "Fotoğrafı çekemedim. Bilgisayar kilitli olabilir."), None);
             }
         }
-        Some(3) => saved.write(l("Music", "Müzik"), Some(player())),
-        Some(4) => {
+        Some(4) => saved.write(l("Music", "Müzik"), Some(player())),
+        Some(5) => {
             shell::lock_desk();
             saved.write(l("Locking the computer.", "Bilgisayarı kilitliyorum."), None);
         }
-        _ if text.starts_with("/job") || text.starts_with("/is") || text.starts_with("/iş") => saved.write(l("Giving jobs from the phone works on the Mac only for now.", "Telefondan iş vermek şimdilik sadece Mac'te var."), None),
+        _ if !saved.full && ["/job", "/is", "/iş"].iter().any(|word| text.starts_with(word)) => closed(&saved),
+        _ if saved.full && jobs::hear(&saved, text) => {}
         _ => {
             let copied = arboard::Clipboard::new().and_then(|mut board| board.set_text(text));
-            saved.write(if copied.is_ok() { l("Copied to the computer's clipboard.", "Bilgisayarın panosuna kopyaladım.") } else { l("The clipboard was busy. Send it again.", "Pano meşguldü. Yeniden gönder.") }, None);
+            saved.write(if copied.is_ok() { l("Copied to the computer's clipboard.", "Bilgisayarın panosuna kopyaladım.") } else { l("The clipboard was busy. Send it again.", "Pano meşguldü. Yeniden gönder.") }, saved.full.then(|| jobs::offer(text)));
         }
     }
+}
+
+fn closed(saved: &Saved) {
+    saved.write(
+        l("Your phone may only look for now. To give jobs and see the screen, open Phone in Kavra's settings on the computer and switch it on.", "Telefonun şimdilik sadece bakabiliyor. İş vermek ve ekranı görmek için bilgisayarda Kavra'nın ayarlarından Telefon'u aç, izni ver."),
+        None,
+    );
 }
 
 fn status() -> String {
