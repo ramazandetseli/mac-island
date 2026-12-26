@@ -2,6 +2,7 @@
 use crate::bar::{tint, title, Act, Bar, Spot, SMALL};
 use crate::city::City;
 use crate::paint::{font, Area, Colour, Ink, Paint, Side, Step, AMBER, DIM, ICE, LIGHT};
+use crate::update::Offer;
 use crate::words::{self, l};
 
 pub const WIDE: f32 = 610.0;
@@ -38,9 +39,12 @@ fn folder(path: &str) -> &str {
 }
 
 impl Bar {
-    pub fn panel_height(&self) -> f32 {
+    pub fn panel_height(&mut self) -> f32 {
         if self.settings.welcome {
             return 262.0;
+        }
+        if let Some(offer) = self.offer.clone() {
+            return 132.0 + offer.release.news.iter().map(|line| self.news_height(line)).sum::<f32>();
         }
         let snapshot = &self.facts.snapshot;
         118.0 + (25.0 + snapshot.sessions.len() as f32 * 45.0).max(131.0 + snapshot.rows.len() as f32 * 23.0).max(170.0)
@@ -66,6 +70,9 @@ impl Bar {
     pub fn draw_panel(&mut self, area: Area) {
         if self.settings.welcome {
             return self.draw_welcome(area);
+        }
+        if let Some(offer) = self.offer.clone() {
+            return self.draw_offer(area, &offer);
         }
         let snapshot = self.facts.snapshot.clone();
         let (left, right, y) = (area.x + 22.0, area.x + area.w - 22.0, area.y + 18.0);
@@ -165,20 +172,50 @@ impl Bar {
             self.paint.text(text, Area::new(left, y, 500.0, tall + 2.0), font(13.0, 400).wrap(), HINT);
             y += tall + 10.0;
         }
+        let foot = area.y + area.h - 52.0;
+        self.pills(left, foot, vec![("keep", l("Keep my taskbar", "Windows çubuğum kalsın"), Act::Mode(false)), ("only", l("Use the Kavra bar", "Kavra barını kullan"), Act::Mode(true))]);
+    }
+
+    /// A row of buttons. The first one is the one that most people want.
+    fn pills(&mut self, left: f32, y: f32, all: Vec<(&str, &str, Act)>) {
         let mut x = left;
-        for (name, text, only) in [("keep", l("Keep my taskbar", "Windows çubuğum kalsın"), false), ("only", l("Use the Kavra bar", "Kavra barını kullan"), true)] {
+        for (at, (name, text, act)) in all.into_iter().enumerate() {
             let wide = self.paint.measure(text, font(12.0, 600), 400.0).0 + 28.0;
-            let place = Area::new(x, area.y + area.h - 52.0, wide, 30.0);
-            let on = self.hot(name, place, Some(Act::Mode(only)), String::new());
-            let back = match (!only, on) {
+            let place = Area::new(x, y, wide, 30.0);
+            let on = self.hot(name, place, Some(act), String::new());
+            let back = match (at == 0, on) {
                 (true, true) => Colour(0xffffff, 1.0),
                 (true, false) => LIGHT,
                 (false, true) => LIGHT.solid(0.2),
                 (false, false) => LIGHT.solid(0.13),
             };
             self.paint.fill(place, 15.0, back);
-            self.paint.text(text, place, font(12.0, 600).side(Side::Middle), if only { LIGHT } else { Colour(0x0b0d13, 1.0) });
+            self.paint.text(text, place, font(12.0, 600).side(Side::Middle), if at > 0 { LIGHT } else { Colour(0x0b0d13, 1.0) });
             x += wide + 8.0;
         }
+    }
+
+    fn news_height(&mut self, line: &str) -> f32 {
+        self.paint.measure(line, font(13.0, 400).wrap(), 530.0).1 + 7.0
+    }
+
+    fn draw_offer(&mut self, area: Area, offer: &Offer) {
+        let left = area.x + 26.0;
+        let version = &offer.release.version;
+        self.paint.text(&l(format!("Kavra {version} is ready"), format!("Kavra {version} hazır")), Area::new(left, area.y + 22.0, 500.0, 28.0), font(19.0, 600), LIGHT);
+        let mut y = area.y + 62.0;
+        for line in &offer.release.news {
+            let tall = self.news_height(line);
+            self.paint.fill(Area::new(left, y + 6.0, 5.0, 5.0), 2.5, AMBER);
+            self.paint.text(line, Area::new(left + 15.0, y, 530.0, tall), font(13.0, 400).wrap(), HINT);
+            y += tall;
+        }
+        let foot = area.y + area.h - 52.0;
+        if let Some(share) = offer.share {
+            let text = if share < 1.0 { let share = words::percent((share * 100.0) as u8); l(format!("Downloading, {share}"), format!("İndiriliyor, {share}")) } else { l("Installing. Kavra opens again by itself.".into(), "Kuruluyor. Kavra kendiliğinden yeniden açılacak.".into()) };
+            return self.paint.text(&text, Area::new(left, foot, 500.0, 30.0), font(13.0, 500), ICE);
+        }
+        let first = if offer.trouble { l("It stopped. Try again", "Yarıda kaldı. Yeniden dene") } else { l("Update", "Güncelle") };
+        self.pills(left, foot, vec![("update", first, Act::Update), ("later", l("Later", "Sonra"), Act::Later), ("skip", l("Skip this version", "Bu sürümü atla"), Act::Skip)]);
     }
 }

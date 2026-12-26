@@ -1,0 +1,117 @@
+//! Asks GitHub for a newer version, says what is new and installs it when the person says so.
+use crate::config::{note, Settings};
+use crate::{lock, news, words, KAVRA};
+use kavra_core::release::Release;
+use std::os::windows::process::CommandExt;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::thread::{park_timeout, sleep};
+use std::time::Duration;
+use windows::Win32::Security::Cryptography::{BCryptHash, BCRYPT_SHA256_ALG_HANDLE};
+
+const PLACE: &str = "https://api.github.com/repos/ramazandetseli/mac-island/releases/latest";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Offer {
+    pub release: Release,
+    /// How much of it is here, while it is coming.
+    pub share: Option<f32>,
+    pub trouble: bool,
+}
+
+/// Windows brings this program along since 2018.
+fn curl(words: &[&str]) -> Command {
+    let mut command = Command::new("curl.exe");
+    command.args(["--silent", "--fail", "--location", "--user-agent", "Kavra"]).args(words).stdin(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000);
+    command
+}
+
+pub fn ask() -> Option<Release> {
+    let place = std::env::var("KAVRA_RELEASES").unwrap_or(PLACE.into());
+    let said = curl(&["--max-time", "20", &place]).output().map_err(|trouble| note(&format!("update: {trouble}"))).ok()?;
+    Release::read(&String::from_utf8_lossy(&said.stdout), words::turkish())
+}
+
+/// Looks when Kavra starts and twice a day after that.
+pub fn watch() {
+    sleep(Duration::from_secs(5));
+    loop {
+        let settings = Settings::load();
+        if settings.updates {
+            if let Some(release) = ask().filter(|release| release.newer(VERSION) && release.version != settings.skipped) {
+                offer(release);
+            }
+        }
+        park_timeout(Duration::from_secs(43_200));
+    }
+}
+
+/// The person asked for it in the settings, so a skipped version counts too.
+pub fn look() {
+    std::thread::spawn(|| {
+        if let Some(release) = ask().filter(|release| release.newer(VERSION)) {
+            offer(release);
+        }
+    });
+}
+
+fn offer(release: Release) {
+    let mut offer = lock(&KAVRA.offer);
+    if offer.is_none() {
+        *offer = Some(Offer { release, ..Default::default() });
+    }
+    drop(offer);
+    news();
+}
+
+pub fn begin() {
+    let release = match lock(&KAVRA.offer).as_mut() {
+        Some(offer) if offer.share.is_none() => {
+            (offer.share, offer.trouble) = (Some(0.0), false);
+            offer.release.clone()
+        }
+        _ => return,
+    };
+    news();
+    std::thread::spawn(move || {
+        let done = install(&release);
+        if let Err(trouble) = &done {
+            note(&format!("update: {trouble}"));
+            if let Some(offer) = lock(&KAVRA.offer).as_mut() {
+                (offer.share, offer.trouble) = (None, true);
+            }
+            news();
+        }
+    });
+}
+
+fn install(release: &Release) -> Result<(), String> {
+    let file = std::env::temp_dir().join(format!("Kavra-{}.exe", release.digest));
+    let mut child = curl(&["--output", &file.to_string_lossy(), &release.link]).spawn().map_err(|trouble| trouble.to_string())?;
+    while child.try_wait().map_err(|trouble| trouble.to_string())?.is_none() {
+        let here = file.metadata().map_or(0, |about| about.len());
+        if let Some(offer) = lock(&KAVRA.offer).as_mut() {
+            offer.share = Some((here as f32 / release.size.max(1) as f32).min(0.99));
+        }
+        news();
+        sleep(Duration::from_millis(200));
+    }
+    if digest(&file) != Some(release.digest.clone()) {
+        let _ = std::fs::remove_file(&file);
+        return Err("the file is not the one on GitHub".into());
+    }
+    if let Some(offer) = lock(&KAVRA.offer).as_mut() {
+        offer.share = Some(1.0);
+    }
+    news();
+    // The installer closes Kavra, brings the Windows taskbar back, changes the files and starts Kavra again.
+    Command::new(&file).args(["/P", "/UPDATE", "/R"]).spawn().map(|_| ()).map_err(|trouble| trouble.to_string())
+}
+
+fn digest(file: &Path) -> Option<String> {
+    let data = std::fs::read(file).ok()?;
+    let mut out = [0u8; 32];
+    unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, &data, &mut out) }.ok().ok()?;
+    Some(out.iter().map(|byte| format!("{byte:02x}")).collect())
+}

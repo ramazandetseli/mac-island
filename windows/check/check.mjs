@@ -5,6 +5,8 @@ import { join, resolve, dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 import { tmpdir } from "node:os"
 import { chromium } from "playwright-core"
+import { createServer } from "node:http"
+import { createHash } from "node:crypto"
 
 const [program, out] = process.argv.slice(2).map(path => resolve(path)), here = dirname(fileURLToPath(import.meta.url))
 mkdirSync(out, { recursive: true })
@@ -23,7 +25,15 @@ const answer = (time, input, output) => line("assistant", time, { id: "m" + time
 writeFileSync(join(home, ".claude/projects/magaza/a.jsonl"), [6, 5, 3, 2, 1].map((day, at) => line("user", day * 86400, { content: "Add a discount code box to the cart" }) + answer(day * 86400 - 9, [400, 900, 200, 650, 1200][at] * 1000, 40000)).join("") + line("user", 900, { content: "Add a discount code box to the cart" }) + answer(840, 1_500_000, 90_000))
 writeFileSync(join(home, "bin/claude.cmd"), "@echo Current session: 12%% used, resets 11pm (UTC)\r\n@echo Current week (all models): 31%% used, resets 11pm (UTC)\r\n")
 
-const env = { ...process.env, KAVRA_HOME: home, USERPROFILE: home, PATH: join(home, "bin") + ";" + process.env.PATH, KAVRA_CHECK_PORT: "9333" }
+const env = { ...process.env, KAVRA_HOME: home, USERPROFILE: home, PATH: join(home, "bin") + ";" + process.env.PATH, KAVRA_CHECK_PORT: "9333", KAVRA_RELEASES: "http://127.0.0.1:9444/latest" }
+// a small GitHub with a newer version, whose file is first a wrong one
+const installer = readFileSync(join(here, "../Kavra-windows.exe")), digest = createHash("sha256").update(installer).digest("hex")
+let newer = false, right = false
+createServer((ask, answer) => {
+  if (!newer) return answer.writeHead(404).end()
+  if (ask.url !== "/latest") return answer.end(right ? installer : "wrong")
+  answer.end(JSON.stringify({ tag_name: "v9.9.9", body: "## English\n\n- Kavra tells you about new versions and updates itself when you say so.\n- The limits beside the notch step back when a menu needs the room, and come back by themselves.\n- Taps work on a monitor arm too.\n\n## Türkçe\n\n- Yeni\n", assets: [{ name: "Kavra-windows.exe", size: installer.length, digest: "sha256:" + digest, browser_download_url: "http://127.0.0.1:9444/file" }] }))
+}).listen(9444, "127.0.0.1")
 const notes = spawn("notepad.exe", { detached: true, stdio: "ignore" }); notes.unref()
 await nap(3000)
 const kavra = spawn(program, { env, stdio: "ignore" }), folder = join(home, "Kavra")
@@ -82,6 +92,11 @@ const extra = apps.find(app => !app.pinned && !/explorer|notepad|edge|terminal/i
 await is(now => now.apps.some(app => app.key === extra.key && app.pinned && app.icon), `${extra.name} is added to the bar`)
 await page.evaluate(key => invoke("pin", { key, on: false }), extra.key); await is(now => !now.apps.some(app => app.key === extra.key), "and removed")
 
+// a newer version
+say(await page.evaluate(() => invoke("look")) === "unknown", "without an answer from GitHub nothing happens"); newer = true
+say(await page.evaluate(() => invoke("look")) === "newer", "a newer version is found"); await is(now => now.offer?.version === "9.9.9" && now.rise === 1, "the island says what is new"); await nap(500); photo("9-update.png")
+await press(spot("panel", "update").at); await is(now => now.offer?.trouble, "a wrong file is not installed"); await press(spot("panel", "later").at); await is(now => now.rise === 0, "later closes it")
+
 // drag an icon to another place, and out of the bar
 const keys = () => state().apps.filter(app => app.pinned).map(app => app.key), first = keys()
 if (first.length > 1) {
@@ -104,5 +119,10 @@ await press(item("clock").at, "right"); await is(now => now.menu, "the clock's m
 say(hand("taskbar") === "True" && over() === "KavraBar", "with the island on it"); photo("13-back.png")
 await press(item("island").at, "right"); await is(now => now.menu, "the island's menu"); await press(spot("menu", "Use the Kavra bar").at); await until(() => hand("taskbar") === "False", "and away again"); await nap(1000)
 kavra.kill(); await until(() => hand("taskbar") === "True", "Kavra is killed and the Windows taskbar comes back")
+right = true; const again2 = spawn(program, { env, stdio: "ignore" })
+await is(now => now.offer?.version === "9.9.9" && now.rise === 1, "the next start finds the newer version by itself", 40000); await nap(500); await press(spot("panel", "update").at)
+const place = join(process.env.LOCALAPPDATA, "Kavra", "kavra.exe").toLowerCase()
+const running = () => execFileSync("powershell", ["-NoProfile", "-Command", "(Get-Process kavra -ErrorAction SilentlyContinue).Path"], { encoding: "utf8" }).trim().toLowerCase().split(/\r?\n/)
+await until(() => running().includes(place), "the update is installed and Kavra starts again", 90000); say(again2.exitCode !== null, "the old one has ended"); await nap(4000); photo("14-updated.png")
 const log = join(folder, "kavra.log"); if (existsSync(log)) say(!readFileSync(log, "utf8").includes("panic"), "log: " + readFileSync(log, "utf8"))
 console.log(bad ? `${bad} FAILED` : "ALL OK"); process.exit(bad ? 1 : 0)

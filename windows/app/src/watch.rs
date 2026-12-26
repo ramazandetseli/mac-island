@@ -56,6 +56,7 @@ pub fn listen() {
 
 pub fn start() {
     let _ = WINDOWS.set(std::thread::spawn(windows).thread().clone());
+    std::thread::spawn(crate::update::watch);
     let panel = [std::thread::spawn(facts), std::thread::spawn(claude), std::thread::spawn(songs)];
     lock(&KAVRA.sleepers).extend(panel.iter().map(|one| one.thread().clone()));
 }

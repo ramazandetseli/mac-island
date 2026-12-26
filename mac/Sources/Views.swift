@@ -52,7 +52,7 @@ struct RootView: View {
         }
         .frame(width: store.size.width, height: store.size.height)
         .clipShape(shape)
-        .overlay(EdgeLight(shape: shape, ratio: open ? glow.ratio : rest, tint: open ? glow.tint : nil, moving: store.moving)
+        .overlay(EdgeLight(shape: shape, ratio: open ? glow.ratio : rest, tint: open ? glow.tint : warning, moving: store.moving)
             .opacity(store.moving ? 0 : open ? 1 : 0.75)
             .animation(store.moving ? .linear(duration: 0.04) : .easeOut(duration: 0.22), value: store.moving))
         .animation(.easeOut(duration: 0.25), value: store.lively)
@@ -65,9 +65,16 @@ struct RootView: View {
     /// The light under the closed notch keeps its length however far the notch reaches.
     private var rest: Double { 0.46 * store.notch.width / (store.size.width + 2 * store.size.height) }
 
+    /// Without room for the numbers, the light alone says that a limit runs out.
+    private var warning: Color? {
+        guard store.crowded, let least = store.badges.map(\.left).min(), least <= 25 else { return nil }
+        return Badge.tint(least)
+    }
+
     private var glow: (ratio: Double, tint: Color?) {
         if store.mode == .train { return (store.progress, nil) }
         if store.mode == .tour { return (store.tourShare, nil) }
+        if store.mode == .news { return (store.loading ?? 0.3, nil) }
         if store.mode == .door { return (0.5, store.asks.first?.deletes == true ? .ember : .amber) }
         if let quiz = store.quiz, let picked = store.picked {
             return picked == quiz.answer ? (1, .ice) : (0.4, .ember)
@@ -89,6 +96,7 @@ struct RootView: View {
         case .knock: KnockView(store: store).transition(.opacity)
         case .door: DoorView(store: store).transition(.opacity)
         case .tour: TourView(store: store).transition(.opacity)
+        case .news: NewsView(store: store).transition(.opacity)
         }
     }
 }
@@ -142,12 +150,12 @@ struct Wings: View {
             .frame(maxWidth: closed ? nil : .infinity, alignment: .trailing)
         }
         .padding(.horizontal, closed ? 0 : 20)
-        .opacity(store.resting ? 0 : 1)
+        .opacity(store.resting || (closed && store.crowded) ? 0 : 1)
         .frame(height: store.notch.height)
     }
 
     @ViewBuilder private var sign: some View {
-        if store.mode == .tour {
+        if store.mode == .tour || store.mode == .news {
             EmptyView()
         } else if [.quiz, .door].contains(store.mode) || (store.mode == .home && !store.working) {
             Text(store.mode == .quiz ? store.quizProject : store.mode == .door ? store.asks.first?.project ?? "" : "Kavra")
@@ -164,7 +172,7 @@ struct Wings: View {
     }
 
     private var corner: String {
-        if store.mode == .tour { return "" }
+        if store.mode == .tour || store.mode == .news { return "" }
         if store.mode == .door {
             let pages = store.asks.first?.questions.count ?? 0
             if pages > 1 { return "\(store.doorPage + 1)/\(pages)" }

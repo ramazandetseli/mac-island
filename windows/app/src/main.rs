@@ -12,6 +12,7 @@ mod paint;
 mod panel;
 mod shell;
 mod taskbar;
+mod update;
 mod watch;
 mod words;
 
@@ -31,6 +32,8 @@ use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 pub const NEWS: u32 = WM_APP + 1;
 /// The settings window has saved something.
 pub const SETTINGS: u32 = WM_APP + 2;
+/// The settings window asks for a newer version.
+pub const LOOK: u32 = WM_APP + 3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Window {
@@ -79,6 +82,8 @@ pub struct Kavra {
     pub claude: Mutex<Option<Left>>,
     pub song: Mutex<Option<media::Song>>,
     pub said: Mutex<Option<String>>,
+    /// A newer version that waits for an answer.
+    pub offer: Mutex<Option<update::Offer>>,
     pub bar: AtomicIsize,
     /// The last window in front.
     pub front: AtomicIsize,

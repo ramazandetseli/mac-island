@@ -1,5 +1,5 @@
 """Uses the built app like Claude Code does: python3 check.py <Kavra> <folder for the photos>"""
-import json, os, pathlib, subprocess, sys, time
+import hashlib, http.server, json, os, pathlib, plistlib, shutil, subprocess, sys, threading, time
 
 program, out = sys.argv[1], pathlib.Path(sys.argv[2]).resolve()
 out.mkdir(parents=True, exist_ok=True)
@@ -32,6 +32,9 @@ def ended(hook, time_out=8):
     try: hook.wait(time_out)
     except subprocess.TimeoutExpired: return None
     return hook.stdout.read().decode()
+def ended_app(app):
+    try: app.wait(20); return True
+    except subprocess.TimeoutExpired: return False
 def photo(name): subprocess.run(["screencapture", "-x", str(out / name)])
 
 subprocess.run([program, "--demo", str(out), "-AppleLanguages", "(en)"], check=True)
@@ -62,4 +65,32 @@ hook = ask(); until(asked); hook.kill(); hook.wait(); say(until(lambda: not aske
 hook = ask(); until(asked); app.terminate(); app.wait(); say(ended(hook, 6) == "", "when Kavra ends, the question stays in the terminal")
 
 app = subprocess.Popen([program, "-toured", "NO", "-AppleLanguages", "(en)"]); time.sleep(5); photo("tour.png"); app.kill()
+# An older Kavra finds this one on a small GitHub, takes its place and starts again.
+image = pathlib.Path(__file__).resolve().parent / "build/Kavra-mac.dmg"
+data, desk = image.read_bytes(), out.parent / "update"
+shutil.rmtree(desk, ignore_errors=True); desk.mkdir(); mount = desk / "image"; mount.mkdir()
+subprocess.run(["hdiutil", "attach", image, "-nobrowse", "-readonly", "-mountpoint", mount], check=True, stdout=subprocess.DEVNULL)
+old = desk / "Kavra.app"; subprocess.run(["ditto", mount / "Kavra.app", old], check=True); subprocess.run(["hdiutil", "detach", mount, "-force"], check=True, stdout=subprocess.DEVNULL); mount.rmdir()
+def version(): return plistlib.loads((old / "Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
+new, about = version(), plistlib.loads((old / "Contents/Info.plist").read_bytes()); about["CFBundleShortVersionString"] = "0.0.1"
+(old / "Contents/Info.plist").write_bytes(plistlib.dumps(about)); subprocess.run(["codesign", "--force", "--sign", "-", old], check=True)
+right = [False]
+class GitHub(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        digest = hashlib.sha256(data).hexdigest()
+        body = (data if right[0] else data[:-1] + b"x") if self.path == "/file" else json.dumps({"tag_name": "v" + new, "body": "## English\n\n- New things\n", "assets": [
+            {"name": "Kavra-mac.dmg", "digest": "sha256:" + digest, "browser_download_url": f"http://127.0.0.1:{self.server.server_port}/file"}]}).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *_): pass
+github = http.server.ThreadingHTTPServer(("127.0.0.1", 0), GitHub); threading.Thread(target=github.serve_forever, daemon=True).start()
+def start(*more): return subprocess.Popen([old / "Contents/MacOS/Kavra", "-toured", "YES", "-AppleLanguages", "(en)", "-releases", f"http://127.0.0.1:{github.server_port}/latest", *more])
+def running(): return subprocess.run(["pgrep", "-f", str(old)], capture_output=True, text=True).stdout.split()
+app = start(); time.sleep(9); photo("news.png"); app.kill(); app.wait()
+app = start("--update"); time.sleep(12); say(app.poll() is None and version() == "0.0.1", "a changed file is not installed"); app.kill(); app.wait()
+right[0] = True; app = start("--update")
+say(until(lambda: version() == new, 60) and ended_app(app), f"the update takes the old one's place: {version()}")
+say(until(lambda: running() and str(app.pid) not in running(), 20), "and Kavra starts again"); time.sleep(3)
+say(sorted(file.name for file in desk.iterdir()) == ["Kavra.app"], "nothing is left behind: " + ", ".join(file.name for file in desk.iterdir()))
+for one in running(): subprocess.run(["kill", one])
+
 print(f"{bad} FAILED" if bad else "ALL OK"); sys.exit(bool(bad))

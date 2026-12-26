@@ -90,4 +90,6 @@ jobs:
           version=$(sed -n 's/.*CFBundleShortVersionString<\/key><string>\(.*\)<\/string>.*/\1/p' mac/build.sh)
           [ "$version" = "$(jq -r .version windows/app/tauri.conf.json)" ] || { echo "::error::The Mac and Windows versions differ"; exit 1; }
           gh release view "v$version" >/dev/null 2>&1 && exit 0
-          gh release create "v$version" mac/Kavra-mac.dmg windows/Kavra-windows.exe --target "$GITHUB_SHA" --title "Kavra $version" --generate-notes
+          [ "$version" = "$(sed -n 's/^# //p' NEWS.md | head -1)" ] || { echo "::error::NEWS.md says nothing about $version"; exit 1; }
+          awk '/^# /{part++; next} part==1' NEWS.md > notes.md
+          gh release create "v$version" mac/Kavra-mac.dmg windows/Kavra-windows.exe --target "$GITHUB_SHA" --title "Kavra $version" --notes-file notes.md

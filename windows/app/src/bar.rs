@@ -2,7 +2,7 @@
 use crate::config::{folder, home, note, Pin, Settings};
 use crate::paint::{font, Area, Colour, Font, Ink, Paint, Pixels, Side, Step, AMBER, DIM, EMBER, ICE, LIGHT};
 use crate::words::{self, l};
-use crate::{city, lock, media, news, shell, taskbar, watch, App, Facts, Stage, Window, KAVRA, NEWS, SETTINGS};
+use crate::{city, lock, media, news, shell, taskbar, update, watch, App, Facts, Stage, Window, KAVRA, LOOK, NEWS, SETTINGS};
 use kavra_core::dock::{Kind, Lens, Row, Shape, Spring};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -87,6 +87,10 @@ unsafe extern "system" fn hear(window: HWND, message: u32, first: WPARAM, second
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         NEWS => Event::News,
         SETTINGS => Event::Settings,
+        LOOK => {
+            update::look();
+            return LRESULT(0);
+        }
         _ if message == CREATED.load(Relaxed) => {
             // Explorer started again and forgot the room that the bar keeps.
             KAVRA.moved.store(true, Relaxed);
@@ -114,6 +118,10 @@ pub enum Act {
     Settings,
     /// The Kavra bar alone, or an island on the Windows taskbar.
     Mode(bool),
+    Update,
+    Later,
+    /// Never offer this version again.
+    Skip,
     Quit,
 }
 
@@ -164,6 +172,7 @@ pub struct Bar {
     pub facts: Facts,
     pub song: Option<media::Song>,
     pub said: Option<String>,
+    pub offer: Option<update::Offer>,
     light: bool,
 
     pill: Vec<(String, String, Colour)>,
@@ -274,6 +283,7 @@ impl Bar {
             facts: Facts::default(),
             song: None,
             said: None,
+            offer: None,
             light: shell::light(),
             pill: vec![],
             time: Default::default(),
@@ -558,6 +568,14 @@ impl Bar {
         if let Some(said) = lock(&KAVRA.said).take() {
             self.said = Some(said);
             self.timer(NOTE, 5000);
+        }
+        let offer = lock(&KAVRA.offer).clone();
+        if offer.is_some() {
+            if self.panel_open && self.offer.is_some() {
+                self.offer = offer;
+            } else if !self.panel_open && offer != self.offer && offer.as_ref().is_some_and(|offer| offer.share.is_none()) && !self.settings.welcome && !KAVRA.full.load(Relaxed) && self.menu.is_none() {
+                self.open_panel(true);
+            }
         }
         if self.hop.as_ref().is_some_and(|(key, _)| self.apps.iter().any(|app| app.key == *key && !app.windows.is_empty())) {
             self.hop = None;
@@ -849,10 +867,14 @@ impl Bar {
         self.pointed = None;
         KAVRA.looked_at.store(on, Relaxed);
         if on {
+            self.offer = lock(&KAVRA.offer).clone();
             self.grow.goal = 0.0;
             self.named = None;
             watch::rouse();
             self.watch_outside();
+        } else {
+            // Whoever closes it wants it later, unless it is already coming.
+            lock(&KAVRA.offer).take_if(|offer| offer.share.is_none());
         }
         self.wake();
     }
@@ -945,6 +967,14 @@ impl Bar {
                     *lock(&KAVRA.said) = Some(text.into());
                     news();
                 });
+            }
+            Act::Update => update::begin(),
+            Act::Later => self.open_panel(false),
+            Act::Skip => {
+                if let Some(offer) = self.offer.clone() {
+                    crate::change(|settings| settings.skipped = offer.release.version);
+                }
+                self.open_panel(false);
             }
             Act::Quit => unsafe { PostQuitMessage(0) },
         }
@@ -1320,7 +1350,7 @@ impl Bar {
         let state = serde_json::json!({
             "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
             "name": self.named.is_some(), "menu": self.menu.as_ref().map(|menu| spots(&menu.spots)), "panel": spots(&self.spots), "pill": self.pill.iter().map(|(tool, text, _)| format!("{tool} {text}")).collect::<Vec<_>>(),
-            "said": self.said, "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
+            "said": self.said, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
             "apps": self.apps.iter().map(|app| serde_json::json!({ "key": app.key, "name": app.name, "pinned": app.pinned, "windows": app.windows.len(), "icon": self.icons.get(&app.key).is_some_and(|icon| icon.is_some()) })).collect::<Vec<_>>(),
             "around": self.menu.as_ref().map(|menu| format!("{:?}", menu.kind)), "origin": self.origin,
         });

@@ -1,6 +1,6 @@
 //! The settings window. It is a web page in a process of its own, so its browser is in memory only while the window is open.
 use crate::config::{note, Pin, Settings};
-use crate::{shell, words::l, SETTINGS};
+use crate::{shell, update, words::l, LOOK, SETTINGS};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -29,7 +29,7 @@ fn change(act: impl FnOnce(&mut Settings)) {
 
 #[tauri::command]
 fn begin() -> Value {
-    json!({ "settings": Settings::load() })
+    json!({ "settings": Settings::load(), "version": update::VERSION })
 }
 
 #[tauri::command]
@@ -77,6 +77,19 @@ fn site() {
     shell::open("https://github.com/ramazandetseli/mac-island");
 }
 
+/// Says whether there is a newer version. The bar shows what is new in it.
+#[tauri::command(async)]
+fn look() -> &'static str {
+    match update::ask() {
+        None => "unknown",
+        Some(release) if release.newer(update::VERSION) => {
+            tell(LOOK);
+            "newer"
+        }
+        _ => "current",
+    }
+}
+
 #[tauri::command]
 fn quit(app: tauri::AppHandle) {
     tell(WM_CLOSE);
@@ -92,7 +105,7 @@ pub fn run() {
     let port = std::env::var("KAVRA_CHECK_PORT").ok().and_then(|port| port.parse::<u16>().ok()).map(|port| format!(" --remote-debugging-port={port}")).unwrap_or_default();
     let build = tauri::Builder::default()
         .manage(Known::default())
-        .invoke_handler(tauri::generate_handler![begin, save, all_apps, icon, pin, site, quit])
+        .invoke_handler(tauri::generate_handler![begin, save, all_apps, icon, pin, site, look, quit])
         .setup(move |app| {
             let window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
                 .title(title)

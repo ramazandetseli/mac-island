@@ -30,6 +30,10 @@ pub struct Settings {
     pub taskbar: bool,
     pub autostart: bool,
     pub welcome: bool,
+    /// Say when there is a new version.
+    pub updates: bool,
+    /// The version that the person does not want.
+    pub skipped: String,
     /// Grows when a new version has to change what an older one saved.
     pub edition: u32,
     pub pins: Option<Vec<Pin>>,
@@ -54,6 +58,8 @@ impl Default for Settings {
             taskbar: false,
             autostart: false,
             welcome: true,
+            updates: true,
+            skipped: String::new(),
             edition: 0,
             pins: None,
         }

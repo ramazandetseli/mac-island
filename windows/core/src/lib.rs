@@ -3,6 +3,7 @@ pub mod dock;
 pub mod limits;
 pub mod logs;
 pub mod opencode;
+pub mod release;
 pub mod store;
 
 use serde::{Deserialize, Serialize};

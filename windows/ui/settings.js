@@ -1,4 +1,4 @@
-let settings = {}, tab = "look", found = null
+let settings = {}, version = "", tab = "look", found = null
 let pending = null
 function save(change) {
   Object.assign(settings, change)
@@ -68,6 +68,11 @@ const pages = {
   kavra: () => [make("h1", {}, "Kavra"), make("p", {}, L("The black island in the bar. Click it to see your latest work, tokens and what is left of your limits.", "Bardaki siyah ada. Tıklayınca son işlerin, token'ların ve kalan limitlerin açılır.")),
     flip(L("Show the island", "Adayı göster"), "island"),
     flip(L("Show what is left of my limits", "Kalan limitleri göster"), "limits", L("Claude's comes from Claude Code's own usage command, Codex's from its logs. Nothing leaves your computer except that command's own request to Anthropic.", "Claude'unki Claude Code'un kendi kullanım komutundan, Codex'inki kendi kayıtlarından gelir. O komutun Anthropic'e sorusu dışında bilgisayarından bir şey çıkmaz.")),
+    flip(L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), "updates"),
+    row(L("Version", "Sürüm") + " " + version, make("button", { class: "soft", onclick: async event => {
+      const button = event.target; button.disabled = true; button.textContent = L("Looking…", "Bakılıyor…")
+      button.textContent = { newer: L("There is a new one, see the island", "Yenisi var, adaya bak"), current: L("Up to date", "Güncel") }[await invoke("look")] ?? L("GitHub did not answer", "GitHub cevap vermedi"); button.disabled = false
+    } }, L("Look for a new one", "Yenisi var mı, bak"))),
     row(L("Kavra on GitHub", "GitHub'da Kavra"), make("button", { class: "soft", onclick: () => invoke("site") }, L("Open", "Aç"))),
     row(L("Quit Kavra", "Kavra'yı kapat"), make("button", { class: "soft", onclick: () => invoke("quit") }, L("Quit", "Kapat")))],
 }
@@ -77,4 +82,4 @@ function render() {
   $("page").replaceChildren(...pages[tab]().filter(Boolean))
 }
 listen("settings", event => { const other = JSON.stringify(event.payload) !== JSON.stringify(settings); if (other && !document.activeElement?.matches("input[type=range], input[type=color]")) { settings = event.payload; render() } })
-invoke("begin").then(first => { settings = first.settings; render() })
+invoke("begin").then(first => { settings = first.settings; version = first.version; render() })

@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 enum Mode {
-    case closed, peek, home, quiz, hole, train, listen, pilot, phone, knock, door, tour
+    case closed, peek, home, quiz, hole, train, listen, pilot, phone, knock, door, tour, news
 }
 
 enum Peek: Equatable {
@@ -65,6 +65,15 @@ final class Store: ObservableObject {
     @Published var steady = false
     /// The panel is growing or shrinking. The light under it stays dark until it is there.
     @Published var moving = false
+    /// A menu or an icon needs the room beside the notch, so the limits step back.
+    @Published var crowded = false
+    var measureCrowd: () -> Void = {}
+    @Published var release: Release?
+    @Published var loading: Double?
+    let updater = Updater()
+    @Published var updatesOn = UserDefaults.standard.object(forKey: "updates") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(updatesOn, forKey: "updates") }
+    }
     private var moves = 0
     @Published var asks: [Ask] = []
     @Published var doorPage = 0
@@ -250,8 +259,10 @@ final class Store: ObservableObject {
         return max(left, right) + 7
     }
     /// Both sides are always equally wide, so the notch and the light under it stay in the middle.
-    var side: CGFloat { resting ? 0 : reach(lively: lively, counts: counts) }
-    var room: CGSize { mode == .closed ? CGSize(width: notch.width + reach(lively: true, counts: true) * 2, height: notch.height + 3) : size }
+    var side: CGFloat { resting || crowded ? 0 : wings }
+    /// How far the limits would reach if there were room.
+    var wings: CGFloat { reach(lively: lively, counts: counts) }
+    var room: CGSize { mode == .closed ? CGSize(width: notch.width + (crowded ? 0 : reach(lively: true, counts: true) * 2), height: notch.height + 3) : size }
 
     var size: CGSize {
         switch mode {
@@ -269,6 +280,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         case .phone: return CGSize(width: 460, height: notch.height + 236)
         case .knock: return CGSize(width: 500, height: notch.height + 284)
         case .door: return CGSize(width: 540, height: notch.height + (asks.first.map { DoorView.height($0, doorPage) } ?? 120))
+        case .news: return CGSize(width: 520, height: notch.height + NewsView.height(release))
         case .tour: return CGSize(width: TourView.size.width, height: notch.height + TourView.size.height)
         case .pilot: return CGSize(width: 560, height: notch.height + 262)
         case .listen: return CGSize(width: 520, height: notch.height + 96 + CGFloat((commands.count + 2) / 3) * 26 + (pending?.steps == nil ? 0 : 84))
@@ -293,6 +305,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
         if cursorOn { connectCursor(true) }
         if commandsOn { waitForPermission() }
         openDoor()
+        later(4) { self.lookForUpdate() }
         if !UserDefaults.standard.bool(forKey: "toured") { later(1.2) { if self.mode == .closed { self.startTour() } } }
     }
 
@@ -1011,6 +1024,7 @@ let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloa
 
     func hover() {
         hold = .distantPast
+        measureCrowd()
         guard !hovering, mode == .closed || mode == .peek else { return }
         hovering = true
         dwell(0)

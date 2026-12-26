@@ -138,6 +138,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(measure), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         measure()
         panel.orderFrontRegardless()
+        store.measureCrowd = { [weak self] in self?.crowd() }
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(crowdSoon), name: name, object: nil)
+        }
+        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.crowd() }.tolerance = 2
+        crowdSoon()
         addEditing()
         addMenu()
         store.start()
@@ -165,6 +171,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             store.notch = CGSize(width: 120, height: max(24, screen.frame.maxY - screen.visibleFrame.maxY))
         }
         place(store.size)
+    }
+
+    @objc private func crowdSoon() {
+        for wait in [0.15, 0.8] { store.later(wait) { [weak self] in self?.crowd() } }
+    }
+
+    private var asking = false
+
+    /// Steps back when the menus or the icons beside the clock reach the numbers, and comes back when they are gone.
+    private func crowd() {
+        guard let screen, screen == NSScreen.screens.first, store.mode == .closed, !store.badges.isEmpty || store.lively, !asking else { return }
+        asking = true
+        let notch = (middle - store.notch.width / 2)...(middle + store.notch.width / 2)
+        let reach = store.wings + 4
+        // Without the right to see the menus, a mouse in the bar beside the notch means that someone wants them.
+        let spot = NSEvent.mouseLocation
+        let wants = !AXIsProcessTrusted() && spot.y > screen.frame.maxY - store.notch.height && !notch.contains(spot.x)
+        DispatchQueue.global(qos: .utility).async {
+            let near = wants || Crowd.near(notch: notch, reach: reach)
+            DispatchQueue.main.async {
+                self.asking = false
+                if near != self.store.crowded {
+                    self.store.crowded = near
+                    self.place(self.store.size)
+                }
+                if wants { self.store.later(0.6) { self.crowd() } }
+            }
+        }
     }
 
     private func place(_ size: CGSize) {
@@ -268,6 +302,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 menu.addItem(dark)
             }
         }
+        let updates = NSMenuItem(title: L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), action: #selector(toggleUpdates), keyEquivalent: "")
+        updates.target = self
+        updates.state = store.updatesOn ? .on : .off
+        menu.addItem(updates)
         for (title, action) in [
             (store.remote.paired ? L("Phone connection…", "Telefon bağlantısı…") : L("Connect my phone…", "Telefonu bağla…"), #selector(showPhone)),
             (L("Tap beside the trackpad…", "Trackpad'in yanına vurma…"), #selector(showKnocks)),
@@ -276,6 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             (L("Teach quiz words again", "Soru kelimelerini yeniden öğret"), #selector(teachQuiz)),
             (L("Teach commands again", "Komutları yeniden öğret"), #selector(teachCommands)),
             (L("Show me around", "Turu tekrar göster"), #selector(showTour)),
+            (L("Look for a new version", "Yeni sürüm var mı, bak"), #selector(lookForUpdate)),
         ] {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
             item.target = self
@@ -287,6 +326,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleDoor() {
         store.toggleDoor()
+    }
+
+    @objc private func lookForUpdate() {
+        store.lookForUpdate(asked: true)
+    }
+
+    @objc private func toggleUpdates() {
+        store.updatesOn.toggle()
     }
 
     @objc private func showTour() {

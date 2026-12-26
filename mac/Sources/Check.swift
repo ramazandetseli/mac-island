@@ -105,6 +105,7 @@ import SwiftUI
             "screen \(screen?.frame.size ?? .zero), safe area \(screen?.safeAreaInsets.top ?? 0), visible \(screen?.visibleFrame ?? .zero)",
             "notch \(store.notch), screen sides \(screen?.auxiliaryTopLeftArea ?? .zero) \(screen?.auxiliaryTopRightArea ?? .zero)",
         ]
+        lines.append("menus \(Crowd.menus().map { "\(Int($0.minX))-\(Int($0.maxX))" }), icons \(Crowd.icons().map { "\(Int($0.minX))-\(Int($0.maxX))" })")
         for place in ["stand", "probe"] {
             // Recordings of the motion sensor, if there are any: how many taps does the real code find in them?
             let file = folder.deletingLastPathComponent().appendingPathComponent("old/\(place)/motion.csv")
@@ -141,6 +142,10 @@ import SwiftUI
                 store.peek = .note("Rafta: ders-notu.pdf")
                 store.mode = .peek
             }),
+            ("7b-news", {
+                store.release = Release(news)
+                store.mode = .news
+            }),
             ("9-phone", { store.mode = .phone }),
             ("10-knock", {
                 store.steady = true
@@ -174,6 +179,11 @@ import SwiftUI
         for session in real.recent(8) { lines.append("  \(session.tool.rawValue), folder \(!session.cwd.isEmpty), prompt \(session.prompt.count) letters, \(session.files.count) files, \(since(session.date)), done \(session.done)") }
         lines.append("volume: \(String(describing: Desk.run("/usr/bin/osascript", ["-e", "get volume settings"])))")
         try? lines.joined(separator: "\n").write(to: folder.appendingPathComponent("report.txt"), atomically: true, encoding: .utf8)
+    }
+
+    private static var news: [String] {
+        [L("Kavra tells you about new versions, shows what is new, and updates itself when you say so.", "Yeni sürüm çıkınca Kavra haber verir, neler geldiğini gösterir, istersen kendini günceller."),
+         L("Taps work on a monitor arm and a laptop stand too.", "Vuruşlar artık monitör kolunda ve laptop standında da çalışıyor.")]
     }
 
     private static var sample: Snapshot {
@@ -231,7 +241,18 @@ import SwiftUI
                     ["label": "In the cart", "description": "People see it before they pay"], ["label": "On the payment page", "description": "One step less in the cart"],
                 ]] as [String: Any]]])].compactMap { $0 }
             }),
+            ("news", {
+                store.asks = []
+                store.release = Release(news)
+                store.mode = .news
+            }),
+            ("crowded", {
+                store.plan = Left(name: "Claude", five: Left.Window(left: 14), week: Left.Window(left: 88))
+                store.crowded = true
+                store.mode = .closed
+            }),
             ("home", {
+                store.crowded = false
                 store.asks = []
                 store.working = false
                 store.mode = .home
