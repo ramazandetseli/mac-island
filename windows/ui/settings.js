@@ -56,6 +56,7 @@ const pages = {
     claude && door(),
     flip(L("Show what is left of my limits", "Kalan limitlerimi göster"), "limits", L("Claude's comes from Claude Code's own usage command, Codex's from its logs. Nothing leaves your computer except that command's own request to Anthropic.", "Claude'unki Claude Code'un kendi kullanım komutundan, Codex'inki kendi kayıtlarından gelir. O komutun Anthropic'e sorusu dışında bilgisayarından bir şey çıkmaz.")),
     flip(L("Tell me when a job is done", "İş bitince haber ver"), "done", L("The island says which project is done.", "Hangi projenin bittiği adada yazar.")),
+    flip(L("Snow around New Year", "Yılbaşında kar yağsın"), "season", L("From 15 December to 3 January, now and then and when the mouse comes to the bar.", "15 Aralık ile 3 Ocak arasında, ara ara ve fare bara gelince.")),
     flip(L("Show music", "Müziği göster"), "music", L("The song and its buttons, in the open island.", "Çalan şarkı ve düğmeleri, ada açılınca görünür.")),
     flip(L("Show prices", "Piyasayı göster"), "market", L("Exchange rates, gold and stocks from Yahoo Finance, while the island is open.", "Döviz, altın ve borsa, ada açıkken Yahoo Finance'ten gelir.")),
     prices(),

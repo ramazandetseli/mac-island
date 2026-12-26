@@ -70,6 +70,11 @@ final class Store: ObservableObject {
     var measureCrowd: () -> Void = {}
     @Published var release: Release?
     @Published var ownBot = false
+    @Published var season = UserDefaults.standard.object(forKey: "season") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(season, forKey: "season") }
+    }
+    /// Snow from the middle of December to the first days of January.
+    var winter: Bool { season && Snow.falls(on: Date()) }
     /// Kavra --pair connects a phone to the shared bot and prints the link.
     static let pairNow = "--pair"
     @Published var loading: Double?

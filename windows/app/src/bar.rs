@@ -34,6 +34,10 @@ const OUTSIDE: usize = 3;
 const GONE: usize = 4;
 const NOTE: usize = 5;
 const DONE: usize = 6;
+const SNOW: usize = 7;
+/// It snows for a while, and then only the snow on the bar stays. So it costs next to nothing.
+const SNOWS: Duration = Duration::from_secs(25);
+const RESTS: Duration = Duration::from_secs(600);
 
 enum Event {
     Move,
@@ -240,6 +244,9 @@ pub struct Bar {
     pub hole: Option<files::Hole>,
     pub launch: Option<Launch>,
     pub shelf: Vec<PathBuf>,
+    /// When it last began to snow.
+    snowing: Instant,
+    born: Instant,
     pub quotes: Vec<Quote>,
     /// The files on the shelf under the pressed mouse.
     carried: Option<(Vec<PathBuf>, (f32, f32))>,
@@ -319,6 +326,7 @@ pub fn run() -> Result<()> {
         let stage = watch::stage(settings.taskbar);
         *lock(&KAVRA.stage) = stage;
         let mut bar = Bar::new(window, settings, stage)?;
+        bar.snow();
         watch::listen();
         watch::start();
         bar.tick_clock();
@@ -375,6 +383,8 @@ impl Bar {
             hole: None,
             launch: None,
             shelf: vec![],
+            snowing: Instant::now(),
+            born: Instant::now(),
             quotes: vec![],
             carried: None,
             light: shell::light(),
@@ -638,6 +648,17 @@ impl Bar {
                 self.said = None;
                 self.dirty = true;
             }
+            Event::Tick(SNOW) => {
+                if self.winter() && self.shown && self.snowing.elapsed() < SNOWS {
+                    self.dirty = true;
+                    self.timer(SNOW, 66);
+                } else {
+                    self.timer(SNOW, 60_000);
+                    if self.winter() && self.snowing.elapsed() > RESTS {
+                        self.snow();
+                    }
+                }
+            }
             Event::Tick(DONE) => {
                 self.stop(DONE);
                 self.notice = None;
@@ -888,6 +909,9 @@ impl Bar {
             }
             return;
         }
+        if self.mouse.is_none() {
+            self.snow();
+        }
         self.mouse = Some((x, y));
         self.grow.goal = 1.0;
         self.named = match &under {
@@ -1075,6 +1099,7 @@ impl Bar {
                 ("music", l("Show music", "Müziği göster")),
                 ("market", l("Show prices", "Piyasayı göster")),
                 ("done", l("Tell me when a job is done", "İş bitince haber ver")),
+                ("season", l("Snow around New Year", "Yılbaşında kar yağsın")),
                 ("updates", l("Tell me about new versions", "Yeni sürüm çıkınca haber ver")),
                 ("autostart", l("Open when Windows starts", "Windows açılınca başlat")),
             ] {
@@ -1132,6 +1157,7 @@ impl Bar {
         self.pointed = None;
         KAVRA.looked_at.store(on, Relaxed);
         if on {
+            self.snow();
             self.offer = lock(&KAVRA.offer).clone();
             self.hole = lock(&KAVRA.hole).clone();
             self.grow.goal = 0.0;
@@ -1180,6 +1206,54 @@ impl Bar {
         }
     }
 
+    fn winter(&self) -> bool {
+        use chrono::Datelike;
+        let today = chrono::Local::now();
+        self.settings.season && kavra_core::season::snows(today.month(), today.day())
+    }
+
+    /// Lets it snow for a while.
+    fn snow(&mut self) {
+        if self.winter() {
+            if self.snowing.elapsed() > SNOWS {
+                self.snowing = Instant::now();
+            }
+            self.timer(SNOW, 66);
+        }
+    }
+
+    /// The falling flakes inside an area, and what already lies on its upper edge.
+    fn draw_snow(&self, area: Area, round: f32, lies: bool) {
+        if !self.winter() {
+            return;
+        }
+        let since = self.snowing.elapsed().as_secs_f32();
+        let share = (since / 1.5).min((SNOWS.as_secs_f32() - since) / 3.0).clamp(0.0, 1.0);
+        if share > 0.0 {
+            self.paint.clip(area);
+            let count = (area.w * area.h / 900.0).clamp(12.0, 90.0) as u32;
+            for (x, y, size, solid) in kavra_core::season::flakes(count, area.w, area.h, self.born.elapsed().as_secs_f32()) {
+                self.paint.fill(Area::new(area.x + x, area.y + y, 0.0, 0.0).grown(size), size, Colour(0xffffff, solid * share));
+            }
+            self.paint.unclip();
+        }
+        if lies {
+            let (left, wide, step) = (area.x + round * 0.7, area.w - round * 1.4, 13.0);
+            let hills = kavra_core::season::drift(wide, step);
+            let unit = wide / (hills.len() - 1) as f32;
+            let base = area.y + 1.2;
+            let mut steps = Vec::new();
+            for (at, high) in hills.iter().enumerate().skip(1) {
+                let (x, before) = (left + at as f32 * unit, hills[at - 1]);
+                let middle = x - unit / 2.0;
+                let top = base - (before + high) / 2.0;
+                steps.push(Step::Bend(middle - unit / 2.0, top, middle, top));
+                steps.push(Step::Bend(x, top, x, base - high));
+            }
+            self.paint.shape((left, base), &steps, Colour(0xf4f8ff, 0.95));
+        }
+    }
+
     pub fn close_all(&mut self) {
         self.menu = None;
         self.open_panel(false);
@@ -1219,7 +1293,13 @@ impl Bar {
                 });
             }
             Act::Focus(window) => shell::focus(window),
-            Act::Close(windows) => windows.into_iter().for_each(shell::close),
+            Act::Close(windows) => {
+                // Windows does not let a normal program close one that runs as administrator, such as the Task Manager.
+                let kept: Vec<isize> = windows.into_iter().filter(|window| !shell::close(*window)).collect();
+                if !kept.is_empty() {
+                    aside(move || shell::close_as_admin(&kept));
+                }
+            }
             Act::Pin(key, on) => {
                 let pin = self.apps.iter().find(|app| app.key == key).filter(|_| on).map(|app| Pin { key: app.key.clone(), name: app.name.clone(), open: app.open.clone() });
                 crate::change(|settings| settings.pin(&key, pin));
@@ -1311,6 +1391,11 @@ impl Bar {
                 }
                 if name == "music" || name == "market" {
                     watch::rouse();
+                }
+                if name == "season" {
+                    self.settings.season = on;
+                    self.snowing = Instant::now().checked_sub(SNOWS * 2).unwrap_or(self.snowing);
+                    self.snow();
                 }
                 if name == "door" {
                     aside(move || {
@@ -1502,6 +1587,7 @@ impl Bar {
         self.paint.fill(bar, round, look.back.clone());
         self.paint.frame(bar, round, 1.0, look.rim);
         self.paint.line((bar.x + round, bar.y + 0.5), (bar.x + bar.w - round, bar.y + 0.5), 1.0, look.shine);
+        self.draw_snow(bar, round, true);
         let ground = self.floor() - self.edge();
         for item in self.row.items.clone() {
             let Some((x, wide)) = self.place(item.kind) else { continue };
@@ -1619,6 +1705,9 @@ impl Bar {
             let ink = Ink::Blend((from, 0.0), (to, 0.0), vec![(0.0, AMBER.solid(solid)), (0.5, LIGHT.solid(solid)), (1.0, ICE.solid(solid))]);
             self.paint.fill(Area::new(from - thick / 2.0, roof + 0.7 - thick / 2.0, to - from + thick, thick), thick / 2.0, ink);
         }
+        if self.stage.small.is_some() || t > 0.3 {
+            self.draw_snow(if t > 0.3 { seen } else { Area::new(x, roof, w, bottom - roof) }, r, t <= 0.3 || t > 0.98);
+        }
         self.draw_pill(x, w, bottom);
         let shown = ((t - 0.45) / 0.55).clamp(0.0, 1.0);
         self.spots.clear();
@@ -1730,7 +1819,7 @@ impl Bar {
         let state = serde_json::json!({
             "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
             "name": self.named.is_some(), "menu": self.menu.as_ref().map(|menu| spots(&menu.spots)), "panel": spots(&self.spots), "pill": self.pill.iter().map(|(tool, text, _)| format!("{tool} {text}")).collect::<Vec<_>>(),
-            "said": self.said, "ask": self.door.asks.first().map(|ask| &ask.detail), "sure": self.door.sure, "find": self.launch.as_ref().map(|launch| serde_json::json!({ "text": launch.text, "picked": launch.picked, "spots": spots(&launch.spots) })), "hole": self.hole.as_ref().map(|hole| serde_json::json!({ "working": hole.working, "made": hole.made, "trouble": hole.trouble })), "shelf": self.shelf, "quotes": self.quotes.iter().map(|quote| format!("{} {}", quote.name, quote.price)).collect::<Vec<_>>(), "page": self.door.page, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
+            "said": self.said, "ask": self.door.asks.first().map(|ask| &ask.detail), "sure": self.door.sure, "winter": self.winter(), "snows": self.snowing.elapsed() < SNOWS, "find": self.launch.as_ref().map(|launch| serde_json::json!({ "text": launch.text, "picked": launch.picked, "spots": spots(&launch.spots) })), "hole": self.hole.as_ref().map(|hole| serde_json::json!({ "working": hole.working, "made": hole.made, "trouble": hole.trouble })), "shelf": self.shelf, "quotes": self.quotes.iter().map(|quote| format!("{} {}", quote.name, quote.price)).collect::<Vec<_>>(), "page": self.door.page, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
             "apps": self.apps.iter().map(|app| serde_json::json!({ "key": app.key, "name": app.name, "pinned": app.pinned, "windows": app.windows.len(), "icon": self.icons.get(&app.key).is_some_and(|icon| icon.is_some()) })).collect::<Vec<_>>(),
             "around": self.menu.as_ref().map(|menu| format!("{:?}", menu.kind)), "origin": self.origin,
         });

@@ -7,7 +7,7 @@
 - Windows: drop a file on the island to keep it on a shelf, or to turn a picture or a PDF into something else.
 - Windows: right-click the island to turn features on and off. New ones: prices, and news when a job is done.
 - Windows: a line at the right end of the Kavra bar shows the desktop.
-- Windows: apps from the Store no longer have a coloured frame around their icon.
+- Snow around New Year, on the Mac and on Windows. Windows: Store apps lost the coloured frame around their icon, and you can close the Task Manager from the bar.
 
 ## Türkçe
 
@@ -16,7 +16,7 @@
 - Windows: adaya dosya bırak, rafta dursun ya da resmi ve PDF'i başka türe çevirsin.
 - Windows: adaya sağ tıklayıp özellikleri aç kapat. Yeniler: piyasa ve iş bitince haber.
 - Windows: Kavra barının en sağındaki çizgi masaüstünü gösterir.
-- Windows: mağaza uygulamalarının ikonunda artık renkli çerçeve yok.
+- Yılbaşında kar yağar, Mac'te de Windows'ta da. Windows: mağaza uygulamalarının renkli çerçevesi gitti, Görev Yöneticisi bardan kapanıyor.
 
 # 0.23.0
 

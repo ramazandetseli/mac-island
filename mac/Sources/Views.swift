@@ -46,6 +46,7 @@ struct RootView: View {
         let shape = NotchShape(flare: open ? 10 : store.resting ? 0 : 5, corner: open ? 26 : 11)
         ZStack(alignment: .top) {
             shape.fill(Color.black)
+            if open, store.winter { Snow().transition(.opacity) }
             Wings(store: store)
             content
                 .padding(.top, store.notch.height)

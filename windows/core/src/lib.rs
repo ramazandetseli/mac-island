@@ -8,6 +8,7 @@ pub mod market;
 pub mod opencode;
 pub mod release;
 pub mod search;
+pub mod season;
 pub mod store;
 
 use serde::{Deserialize, Serialize};

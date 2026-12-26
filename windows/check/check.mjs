@@ -130,6 +130,10 @@ hand("type", 0, 0, "{ESC}"); hand("type", 0, 0, "{ESC}"); await is(now => !now.f
 hand("key", 0x5B); await is(now => now.find, "the Windows key opens it too"); await nap(600); hand("type", 0, 0, "paint{ENTER}"); await is(now => !now.find, "enter closes it"); await until(() => hand("windows").includes("Paint") || state().apps.some(app => app.windows && /paint/i.test(app.name)), "and opens the app"); photo("6-paint.png")
 for (const window of ["Untitled - Paint"]) hand("close", 0, 0, window); await nap(1500)
 await press(item("start").at); await is(now => now.find, "open once more"); await press(spot2("off").at); await is(now => now.find, "shutting down asks first"); await nap(400); photo("6-off.png"); hand("move", 300, 200); hand("click"); await is(now => !now.find, "a click elsewhere closes it")
+// the Task Manager runs as administrator
+spawn("cmd.exe", ["/c", "start", "taskmgr"], { stdio: "ignore" }); await until(() => state().apps.some(app => app.windows && /taskmgr/.test(app.key)), "the Task Manager is open"); await nap(1500)
+await press(item("taskmgr").at, "right"); await is(now => now.menu, "its menu"); await press(spot("menu", "Close window").at); await until(() => !state().apps.some(app => app.windows && /taskmgr/.test(app.key)), "it closes")
+if (state().winter) { hand("move", ...item("clock").at); await is(now => now.snows, "it snows on the bar"); await nap(2500); photo("6-snow.png"); hand("move", 300, 200) }
 await press(item("desk").at); await nap(1200); photo("6-desktop.png"); await press(item("desk").at); await nap(800); say(true, "the line at the right end shows the desktop")
 await press(item("clock").at, "right"); await is(now => now.menu, "the clock has a menu"); await press(spot("menu", "Bar settings").at)
 let browser; await until(async () => browser = await chromium.connectOverCDP("http://127.0.0.1:9333"), "the settings start", 40000)

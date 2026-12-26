@@ -302,6 +302,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 menu.addItem(dark)
             }
         }
+        let snow = NSMenuItem(title: L("Snow around New Year", "Yılbaşında kar yağsın"), action: #selector(toggleSeason), keyEquivalent: "")
+        snow.target = self
+        snow.state = store.season ? .on : .off
+        menu.addItem(snow)
         let updates = NSMenuItem(title: L("Tell me about new versions", "Yeni sürüm çıkınca haber ver"), action: #selector(toggleUpdates), keyEquivalent: "")
         updates.target = self
         updates.state = store.updatesOn ? .on : .off
@@ -330,6 +334,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func lookForUpdate() {
         store.lookForUpdate(asked: true)
+    }
+
+    @objc private func toggleSeason() {
+        store.season.toggle()
     }
 
     @objc private func toggleUpdates() {

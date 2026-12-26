@@ -18,7 +18,7 @@ use windows::Win32::UI::Shell::{
     SIGDN_PARENTRELATIVEPARSING, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY, SLGP_RAWPATH,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW, SetForegroundWindow, ShowWindowAsync, GWL_EXSTYLE, GW_OWNER, SW_MINIMIZE, SW_RESTORE,
+    EnumWindows, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PostMessageW, SetForegroundWindow, ShowWindowAsync, GWL_EXSTYLE, GW_OWNER, SW_HIDE, SW_MINIMIZE, SW_RESTORE,
     SW_SHOWNORMAL, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
@@ -196,10 +196,31 @@ pub fn minimize(id: isize) {
     }
 }
 
-pub fn close(id: isize) {
-    unsafe {
-        let _ = PostMessageW(Some(HWND(id as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0));
+/// Asks a window to close. Says whether it could be asked.
+pub fn close(id: isize) -> bool {
+    unsafe { PostMessageW(Some(HWND(id as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0)) }.is_ok()
+}
+
+/// Asks once more with the rights of an administrator. Windows shows its own question first, and the person decides there.
+pub fn close_as_admin(windows: &[isize]) {
+    let mut ids: Vec<u32> = windows
+        .iter()
+        .map(|window| {
+            let mut id = 0;
+            unsafe { GetWindowThreadProcessId(HWND(*window as *mut _), Some(&mut id)) };
+            id
+        })
+        .filter(|id| *id > 4)
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return;
     }
+    // Without /F the program is asked, not killed, so nothing unsaved is lost.
+    let words = ids.iter().map(|id| format!("/PID {id}")).collect::<Vec<_>>().join(" ");
+    let tool = format!("{}\\System32\\taskkill.exe", std::env::var("windir").unwrap_or("C:\\Windows".into()));
+    unsafe { ShellExecuteW(None, &HSTRING::from("runas"), &HSTRING::from(tool), &HSTRING::from(words), PCWSTR::null(), SW_HIDE) };
 }
 
 pub fn keys(keys: &[VIRTUAL_KEY]) {

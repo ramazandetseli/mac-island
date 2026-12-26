@@ -43,6 +43,8 @@ pub struct Settings {
     pub door: bool,
     /// Prices on the panel.
     pub market: bool,
+    /// Snow around New Year.
+    pub season: bool,
     /// Kavra takes the place of the Windows taskbar. Otherwise it is only an island on it.
     pub taskbar: bool,
     pub autostart: bool,
@@ -84,6 +86,7 @@ impl Default for Settings {
             done: true,
             door: false,
             market: false,
+            season: true,
             taskbar: false,
             autostart: false,
             welcome: true,
@@ -165,6 +168,7 @@ impl Settings {
             "done" => &mut self.done,
             "door" => &mut self.door,
             "market" => &mut self.market,
+            "season" => &mut self.season,
             "updates" => &mut self.updates,
             "autostart" => &mut self.autostart,
             _ => return None,
