@@ -188,8 +188,8 @@ appendFileSync(jobs, told("assistant", 0, { id: "b2", stop_reason: "end_turn", c
 say(await page.evaluate(() => invoke("look")) === "unknown", "without an answer from GitHub nothing happens"); newer = true
 say(await page.evaluate(() => invoke("look")) === "newer", "a newer version is found"); await is(now => now.offer?.version === "9.9.9" && now.rise === 1, "the island says what is new"); await nap(500); photo("9-update.png")
 await press(spot("panel", "update").at); await is(now => now.offer?.trouble, "a wrong file is not installed"); await press(spot("panel", "later").at); await is(now => now.rise === 0, "later closes it")
-hand("move", 300, 200); await nap(600); await press(item("island").at); await is(now => now.rise === 1 && now.ready === "9.9.9" && now.panel.some(spot => spot.name === "ready now"), "from then on the panel says at its top that there is an update"); await nap(600); photo("9-ready.png")
-{ const { at: [x, y] } = spot("panel", "ready"); await press([x - 150, y]) } await is(now => now.panel.some(spot => spot.name === "later"), "a click on it shows what is new"); await press(spot("panel", "later").at); await is(now => now.rise === 0, "and later closes that too")
+hand("move", 300, 200); await is(now => now.grow === 0, "at rest"); await nap(400); hand("move", ...item("island").at); await nap(700); hand("move", ...item("island").at); await nap(500); hand("click"); await is(now => now.rise === 1 && now.ready === "9.9.9" && now.panel.some(spot => spot.name === "ready now"), "from then on the panel says at its top that there is an update"); await nap(600); photo("9-ready.png")
+{ const { at: [x, y] } = patient(() => state().panel?.find(spot => spot.name === "ready")); await press([x - 150, y]) } await is(now => now.panel.some(spot => spot.name === "later"), "a click on it shows what is new"); await press(spot("panel", "later").at); await is(now => now.rise === 0, "and later closes that too")
 
 // drag an icon to another place, and out of the bar
 const keys = () => state().apps.filter(app => app.pinned).map(app => app.key), first = keys()
