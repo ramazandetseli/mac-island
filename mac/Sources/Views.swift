@@ -257,7 +257,7 @@ struct HomeView: View {
             if let release = store.fresher { ReadyView(store: store, version: release.version) }
             HStack(alignment: .top, spacing: 28) {
                 resume.frame(maxWidth: .infinity, alignment: .leading)
-                TokenView(snapshot: store.snapshot, plan: store.planText, lefts: store.lefts, share: store.shareReport, settings: store.showSettings, spent: store.spent).frame(width: 244)
+                TokenView(snapshot: store.snapshot, lefts: store.lefts, claude: store.plan, share: store.shareReport, settings: store.showSettings, spent: store.spent).frame(width: 244)
             }
             .frame(maxHeight: .infinity, alignment: .top)
             if store.marketOn { MarketView(store: store) }
@@ -476,8 +476,9 @@ struct Badge: View {
 
 struct TokenView: View {
     var snapshot: Snapshot
-    var plan: String?
     var lefts: (Tool) -> [Left]
+    /// The limit of the whole Claude account. Chats and work in the cloud move it too, and leave no tokens on this Mac.
+    var claude: Left?
     var share: () -> Void
     var settings: () -> Void
     var spent: Share
@@ -496,10 +497,8 @@ struct TokenView: View {
             ForEach(snapshot.found, id: \.self) { tool in
                 let tokens = snapshot.today[tool] ?? Tokens()
                 HStack(spacing: 0) {
-                    Text(tool.title).foregroundStyle(snapshot.spent[tool] == nil ? Color.dim : Color.light).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    // Whoever only chats has used something too, and not nothing.
-                    let chats = tool == .claude && tokens.fresh == 0 ? spent.now() : 0
-                    Text(chats > 0 ? percent(chats) : count(tokens.fresh)).foregroundStyle(chats > 0 ? Color.ice : tokens.fresh == 0 ? Color.dim : Color.light).frame(width: 50, alignment: .trailing)
+                    Text(tool.counted).foregroundStyle(snapshot.spent[tool] == nil ? Color.dim : Color.light).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(count(tokens.fresh)).foregroundStyle(tokens.fresh == 0 ? Color.dim : Color.light).frame(width: 50, alignment: .trailing)
                     Text(count(snapshot.spent[tool] ?? 0)).foregroundStyle(Color.dim).frame(width: 52, alignment: .trailing)
                     Text(least(tool).map(percent) ?? "–").foregroundStyle(least(tool).map(Badge.tint) ?? Color.dim).frame(width: 46, alignment: .trailing)
                 }
@@ -511,7 +510,7 @@ struct TokenView: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 0) {
-                if let text = spent.text ?? plan { line(text) }
+                Text(claude == nil ? "" : L("Claude's limit, chats included", "Claude limiti, sohbetler dahil")).font(.system(size: 12)).foregroundStyle(Color.dim).lineLimit(1)
                 Spacer(minLength: 6)
                 Button(action: share) { Image(systemName: "square.and.arrow.up").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.light).frame(width: 26, height: 20).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
@@ -522,14 +521,37 @@ struct TokenView: View {
                     .buttonStyle(.plain)
                     .help(L("Settings", "Ayarlar"))
             }
+            if let claude {
+                VStack(spacing: 5) {
+                    if let five = claude.five { bar(L("5 hours", "5 saat"), five) }
+                    if let week = claude.week { bar(L("Week", "Hafta"), week) }
+                }
+                .padding(.bottom, 4)
+            }
             week
         }
     }
 
-    private func line(_ plan: String) -> some View {
-        Text(plan)
-            .font(.system(size: 11)).monospacedDigit().foregroundStyle(Color.dim).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            .help((self.plan.map { $0 + "\n" } ?? "") + L("Everything you do with Claude on this account, chats included", "Bu hesapta Claude ile yaptığın her şey, sohbetler dahil"))
+    /// How full a limit is.
+    private func bar(_ title: String, _ window: Left.Window) -> some View {
+        let used = 100 - window.now(Date())
+        let color: Color = used >= 90 ? .ember : used >= 75 ? .amber : .ice
+        return HStack(spacing: 8) {
+            Text(title).foregroundStyle(Color.dim).frame(width: 46, alignment: .leading)
+            GeometryReader { place in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.light.opacity(0.13))
+                    Capsule().fill(color).frame(width: used == 0 ? 0 : max(5, place.size.width * Double(used) / 100))
+                }
+            }
+            .frame(height: 5)
+            Text(percent(used)).foregroundStyle(Color.light).frame(width: 36, alignment: .trailing)
+        }
+        .font(.system(size: 12, weight: .medium)).monospacedDigit()
+        .frame(height: 14)
+        .contentShape(Rectangle())
+        .help((window.reset.flatMap { $0 > Date() ? L("Renews: ", "Yenilenme: ") + Left.clock($0) + "\n" : nil } ?? "")
+            + L("How much of it is used. Everything you do with Claude on this account counts, chats included. It moves in steps of 1%.", "Ne kadarı doldu. Bu hesapta Claude ile yaptığın her şey sayılır, sohbetler dahil. %1'lik adımlarla artar."))
     }
 
     private func count(_ tokens: Int) -> String {
@@ -543,13 +565,14 @@ struct TokenView: View {
     private func detail(_ tool: Tool, _ tokens: Tokens) -> String {
         var lines = lefts(tool).map { L("Left in ", "Kalan ") + $0.text(renews: true) }
         if tokens == Tokens() {
-            lines.append(tool == .claude
-                ? L("The Claude app does not write token counts to this Mac. So the blue number is how full the 5 hour limit is, chats included. It moves in steps of 1%.",
-                    "Claude uygulaması token sayısını Mac'e yazmıyor. O yüzden mavi sayı, 5 saatlik limitin ne kadar dolduğunu gösterir, sohbetler dahil. %1'lik adımlarla artar.")
-                : L("No tokens today", "Bugün token yok"))
+            lines.append(L("No tokens today", "Bugün token yok"))
         } else {
             lines.append(L("Today: input \(tokens.input), output \(tokens.output), read from cache \(tokens.cached)",
                            "Bugün: girdi \(tokens.input), çıktı \(tokens.output), önbellekten okunan \(tokens.cached)"))
+        }
+        if tool == .claude {
+            lines.append(L("Tokens of the work on this Mac. Chats and work in the cloud leave no count here; the bars below show them.",
+                           "Bu Mac'te yapılan işin token'ları. Sohbetler ve bulutta yapılan iş buraya sayı bırakmaz, onları alttaki çubuklar gösterir."))
         }
         return lines.joined(separator: "\n")
     }

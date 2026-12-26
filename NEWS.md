@@ -1,3 +1,17 @@
+# 0.28.1
+
+## English
+
+- Two bars now always show how full your Claude limit is, for 5 hours and for the week. Chats and work in the cloud move them too.
+- Before, that number went away as soon as Claude used a few tokens on this computer, and Claude seemed to stand still.
+- The tokens beside it are those of Claude Code on this computer, so that line is now called Claude Code.
+
+## Türkçe
+
+- Claude limitinin ne kadar dolduğunu artık iki çubuk hep gösteriyor: 5 saatlik ve haftalık. Sohbetler ve bulutta yapılan iş de çubuğu doldurur.
+- Önceden Claude bu bilgisayarda birkaç token harcayınca o sayı kayboluyor, Claude yerinde sayıyor gibi görünüyordu.
+- Yandaki token'lar bu bilgisayardaki Claude Code'a ait, o satırın adı artık Claude Code.
+
 # 0.28.0
 
 ## English

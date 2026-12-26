@@ -117,6 +117,17 @@ impl Bar {
         all
     }
 
+    /// How full Claude's limits are: the name, the share that is used, and what to say about it.
+    fn fills(&self) -> Vec<(&'static str, u8, String)> {
+        let now = chrono::Local::now().timestamp();
+        let Some(left) = self.facts.lefts.iter().find(|left| left.tool == "claude") else { return Vec::new() };
+        let hint = words::limits(left);
+        [(l("5 hours", "5 saat"), &left.five), (l("Week", "Hafta"), &left.week)]
+            .into_iter()
+            .filter_map(|(name, window)| window.as_ref().map(|window| (name, if window.renews.is_some_and(|time| time <= now) { 0 } else { 100 - window.left.min(100) }, hint.clone())))
+            .collect()
+    }
+
     pub fn panel_height(&mut self) -> f32 {
         if self.settings.welcome {
             return 262.0;
@@ -135,7 +146,7 @@ impl Bar {
             return 132.0 + offer.release.news.iter().map(|line| self.news_height(line)).sum::<f32>();
         }
         let snapshot = &self.facts.snapshot;
-        118.0 + self.strips().len() as f32 * STRIP + self.below() + (25.0 + snapshot.sessions.len() as f32 * 45.0).max(131.0 + snapshot.rows.len() as f32 * 23.0).max(170.0)
+        118.0 + self.strips().len() as f32 * STRIP + self.below() + (25.0 + snapshot.sessions.len() as f32 * 45.0).max(131.0 + self.fills().len() as f32 * 19.0 + if self.fills().is_empty() { 0.0 } else { 26.0 } + snapshot.rows.len() as f32 * 23.0).max(170.0)
     }
 
     fn hot(&mut self, name: &str, area: Area, act: Option<Act>, hint: String) -> bool {
@@ -235,17 +246,34 @@ impl Bar {
                 self.hot("row", place, None, format!("{}: {}", row.title, words::limits(limits)));
             }
             let today = row.today.fresh();
-            // Whoever only chats has used something too, and not nothing.
-            let share = if row.tool == "claude" && today == 0 { words::five() } else { 0 };
             let some = |tokens: u64| if tokens > 0 { words::short(tokens) } else { "–".into() };
-            self.paint.text(&row.title, Area::new(table, place.y, 90.0, 23.0), font(13.0, 500), if row.week > 0 { LIGHT } else { DIM });
-            let cells = [if share > 0 { (words::percent(share), ICE) } else { (some(today), if today > 0 { LIGHT } else { DIM }) }, (some(row.week), DIM), (least.map_or("–".into(), words::percent), least.map_or(DIM, tint))];
+            // Claude's tokens are only those of Claude Code. Its chats leave none here; the bars below show them.
+            let name = if row.tool == "claude" { "Claude Code" } else { &row.title };
+            self.paint.text(name, Area::new(table, place.y, 90.0, 23.0), font(13.0, 500), if row.week > 0 { LIGHT } else { DIM });
+            let cells = [(some(today), if today > 0 { LIGHT } else { DIM }), (some(row.week), DIM), (least.map_or("–".into(), words::percent), least.map_or(DIM, tint))];
             for (edge, (text, colour)) in columns.iter().zip(cells) {
                 self.paint.text(&text, Area::new(edge - 70.0, place.y, 70.0, 23.0), font(13.0, 500).side(Side::Right), colour);
             }
         }
 
-        let top = y + 35.0 + snapshot.rows.len() as f32 * 23.0;
+        let mut top = y + 35.0 + snapshot.rows.len() as f32 * 23.0;
+        let fills = self.fills();
+        if !fills.is_empty() {
+            self.paint.text(l("Claude's limit, chats included", "Claude limiti, sohbetler dahil"), Area::new(table, top, 262.0, 16.0), SMALL, DIM);
+            for (at, (name, used, hint)) in fills.iter().enumerate() {
+                let place = Area::new(table, top + 20.0 + at as f32 * 19.0, 262.0, 19.0);
+                self.hot("fill", place, None, hint.clone());
+                self.paint.text(name, Area::new(table, place.y, 60.0, place.h), font(12.0, 500), DIM);
+                let track = Area::new(table + 58.0, place.y + 7.0, 160.0, 5.0);
+                self.paint.fill(track, 2.5, LIGHT.solid(0.13));
+                if *used > 0 {
+                    let colour = match used { 90.. => EMBER, 75.. => AMBER, _ => ICE };
+                    self.paint.fill(Area { w: (track.w * f32::from(*used) / 100.0).max(5.0), ..track }, 2.5, colour);
+                }
+                self.paint.text(&words::percent(*used), Area::new(right - 44.0, place.y, 44.0, place.h), font(12.0, 500).side(Side::Right), LIGHT);
+            }
+            top += 26.0 + fills.len() as f32 * 19.0;
+        }
         let days = if snapshot.days.iter().any(|day| *day > 0) { snapshot.days } else { crate::lock(&crate::KAVRA.share).week(chrono::Local::now()).map(|day| day * 1000) };
         if days.iter().any(|day| *day > 0) {
             let city = City { left: table, ground: top + 74.0, width: 262.0, columns: 4, pane: (4.0, 4.0), gap: (3.0, 3.0), side: 3.0, most: 36, glow: false };
@@ -276,10 +304,7 @@ impl Bar {
             return self.paint.text(&song.artist, Area::new(left + wide + 7.0, y, place.w - wide - 7.0, 28.0), SMALL, DIM);
         }
         let total = words::short(snapshot.rows.iter().map(|row| row.today.fresh()).sum());
-        let mut text = l(format!("{total} tokens today"), format!("Bugün {total} token"));
-        if let Some(share) = words::share() {
-            text = format!("{text}. {share}");
-        }
+        let text = l(format!("{total} tokens today"), format!("Bugün {total} token"));
         self.paint.text(&text, place, SMALL, DIM);
     }
 

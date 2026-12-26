@@ -268,10 +268,10 @@ private struct ToolsPage: View {
             HStack(spacing: 0) {
                 HStack(spacing: 8) {
                     if let icon = Badge.icon(tool) { Image(nsImage: icon).resizable().frame(width: 18, height: 18) }
-                    Text(tool.title)
+                    Text(tool.counted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                cell(tool == .claude && shot.today[tool] == nil && store.spent.now() > 0 ? percent(store.spent.now()) : short(shot.today[tool]?.fresh ?? 0, turkish: turkish), strong: true)
+                cell(short(shot.today[tool]?.fresh ?? 0, turkish: turkish), strong: true)
                 cell(short(shot.spent[tool] ?? 0, turkish: turkish))
                 cell(shot.last[tool].map { since($0) } ?? "–")
                 cell(store.lefts(of: tool).first?.least().map(percent) ?? "–")
@@ -280,8 +280,8 @@ private struct ToolsPage: View {
             .overlay(alignment: .bottom) { Rectangle().fill(Color.light.opacity(0.07)).frame(height: 1) }
         }
         if let text = store.spent.text { words(L("Claude's limit: ", "Claude limitin: ") + text + ".").padding(.top, 12) }
-        words(L("Tokens are read from the logs that coding tools keep on this Mac, every 3 seconds. The chat apps of Claude, ChatGPT and Gemini keep no count, and neither does work in the cloud, so what you write there does not add tokens here. It does lower the limit, and that is why Kavra shows the share of each day too.",
-                "Token'lar, kod araçlarının bu Mac'te tuttuğu kayıtlardan 3 saniyede bir okunur. Claude, ChatGPT ve Gemini'ın sohbet uygulamaları sayı tutmaz, bulutta yapılan iş de buraya yazılmaz. O yüzden orada yazdıkların token'ı artırmaz ama limiti düşürür. Kavra bu yüzden günün yüzdesini de gösterir."))
+        words(L("Tokens are read from the logs that coding tools keep on this Mac, every 3 seconds. The chat apps of Claude, ChatGPT and Gemini keep no count, and neither does work in the cloud, so what you write there does not add tokens here. It does lower the limit, and that is why Kavra shows how full the limit is too.",
+                "Token'lar, kod araçlarının bu Mac'te tuttuğu kayıtlardan 3 saniyede bir okunur. Claude, ChatGPT ve Gemini'ın sohbet uygulamaları sayı tutmaz, bulutta yapılan iş de buraya yazılmaz. O yüzden orada yazdıkların token'ı artırmaz ama limiti düşürür. Kavra bu yüzden limitin ne kadar dolduğunu da gösterir."))
             .padding(.top, 4)
         Setting(title: L("Read the limits now", "Limitleri şimdi oku"), note: store.planSeen == .distantPast ? nil : L("Last read ", "Son okuma: ") + since(store.planSeen)) {
             Button(L("Read", "Oku")) { store.refreshPlan(now: true) }.buttonStyle(Pill(strong: false))

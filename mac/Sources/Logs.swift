@@ -15,6 +15,9 @@ enum Tool: String, CaseIterable, Codable {
         }
     }
 
+    /// The name beside the tokens. Claude's are only those of Claude Code; its chats leave none.
+    var counted: String { self == .claude ? "Claude Code" : title }
+
     var homes: [String] {
         switch self {
         case .claude: return [".claude/projects"]

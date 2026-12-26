@@ -115,9 +115,6 @@ final class Store: ObservableObject {
     private var chatted = false
     @Published private(set) var spent = Share.load()
     @Published private(set) var planSeen = Date.distantPast
-    var planText: String? {
-        plan.map { L("Left in ", "Kalan ") + $0.text() }
-    }
     @Published var limitsOn = UserDefaults.standard.object(forKey: "limitsOn") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(limitsOn, forKey: "limitsOn")
@@ -256,7 +253,7 @@ final class Store: ObservableObject {
         case .closed: return CGSize(width: notch.width + side * 2, height: notch.height + 3)
         case .peek: return CGSize(width: notch.width + wing * 2 + 40, height: notch.height + 40)
         case .home:
-let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloat(snapshot.found.count) * 23 + 120, 120)
+let rowsOfWork = max(CGFloat(snapshot.recent(Self.jobs).count) * 40 + 24, CGFloat(snapshot.found.count) * 23 + (plan == nil ? 120 : 154), 120)
             let rows = CGFloat(max(1, (quotes.count + 3) / 4))
             let prices: CGFloat = marketOn ? rows * 40 + 30 : 0
             let rest: CGFloat = (showsSong == nil ? 0 : 50) + (shelf.isEmpty ? 0 : 68)
