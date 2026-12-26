@@ -264,7 +264,8 @@ const profile = {
 /// Fills in the bot's picture, name and words. Only when they differ, because Telegram allows few changes a day.
 async function introduce(env) {
   const now = await result(await telegram(env, "getMyShortDescription"))
-  if (!now || now.short_description === profile.short[0]) return []
+  if (!now) return ["profile"]
+  if (now.short_description === profile.short[0]) return []
   const form = new FormData()
   form.append("photo", JSON.stringify({ type: "static", photo: "attach://picture" }))
   form.append("picture", new Blob([picture], { type: "image/jpeg" }), "kavra.jpg")
@@ -293,7 +294,7 @@ async function front(url, env) {
     await telegram(env, "setMyCommands", { commands: [{ command: "pc", description: "Bilgisayar seç" }], language_code: "tr" })
   }
   const missed = await introduce(env)
-  return new Response(`Kavra's bot is ready: @${me.username}\nKavra'nın botu hazır: @${me.username}\n${missed.length ? `Telegram did not take yet: ${missed.join(", ")}\n` : ""}`)
+  return new Response(`Kavra's bot is ready: @${me.username}\nKavra'nın botu hazır: @${me.username}\n${missed.length ? `Telegram did not take yet: ${missed.join(", ")}\n` : "The picture and the words are in place.\nResmi ve açıklaması yerinde.\n"}`)
 }
 
 export default {
