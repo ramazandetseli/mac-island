@@ -639,8 +639,8 @@ pub fn replace(front: HWND) {
     }
     let mut id = 0;
     unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(front, Some(&mut id)) };
-    let program = shell::of(id).map(|(_, open)| open.to_lowercase()).unwrap_or_default();
-    if ["startmenuexperiencehost", "searchhost", "searchapp", "microsoft.windows.search"].iter().any(|name| program.contains(name)) {
+    let program = shell::file_of(id).unwrap_or_default().to_lowercase();
+    if ["startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe", "searchui.exe"].iter().any(|name| program.ends_with(name)) {
         let _ = unsafe { PostMessageW(Some(HWND(KAVRA.bar.load(Relaxed) as *mut _)), LAUNCH, WPARAM(1), LPARAM(0)) };
     }
 }

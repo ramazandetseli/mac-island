@@ -148,8 +148,8 @@ say(!JSON.stringify(state()).includes("gizli") && !readFileSync(join(folder, "se
 await press(spot("quick", "seen").at); await nap(300); photo("6-wifi-seen.png"); await press(spot("quick", "join").at); await nap(1500); photo("6-wifi-trouble.png"); hand("type", 0, 0, "{ESC}"); await is(now => !now.quick, "escape closes it")
 if (state().tray[1] === null) { say(true, "no speaker on this machine") }
 else {
-  await touch(34); await is(now => now.quick?.some(spot => spot.name === "volume"), "a click on the speaker shows the volume"); await nap(900); photo("6-sound.png"); say(true, "sound: " + state().quick.map(spot => spot.name).join(" | "))
-  const [mx, my] = spot("quick", "volume").at; hand("move", mx, my); hand("click"); await is(now => Math.abs(now.tray[1] - 50) <= 2, "a click in its middle is half as loud"); hand("drag", mx, my, `${mx - 70},${my}`); await is(now => now.tray[1] < 30 && now.tray[1] > 5, "dragging makes it quieter: " + state().tray[1]); photo("6-sound-low.png")
+  await touch(34); await is(now => now.quick?.some(spot => spot.name === "volume"), "a click on the speaker shows the volume"); await nap(900); photo("6-sound.png"); say(state().over <= 0, "all of it is on the screen"); say(true, "sound: " + state().quick.map(spot => spot.name).join(" | "))
+  const [mx, my] = spot("quick", "volume").at; hand("move", mx, my); hand("click"); await is(now => Math.abs(now.tray[1] - 50) <= 2, "a click in its middle is half as loud"); hand("drag", mx, my, `${mx - 70},${my}`); await is(now => now.tray[1] < 30 && now.tray[1] > 5, "dragging makes it quieter"); photo("6-sound-low.png")
   await press(spot("quick", "mute").at); await is(now => now.tray[1] === 0, "and it can be muted"); await press(spot("quick", "mute").at); await is(now => now.tray[1] > 0, "and heard again")
   await touch(34); await is(now => !now.quick, "a second click closes it")
 }

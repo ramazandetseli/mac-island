@@ -363,9 +363,10 @@ impl Bar {
     }
 
     pub fn draw_quick(&mut self) {
+        // The place depends on which panel it is, so it comes first.
+        let area = self.quick_area();
         let Some(mut quick) = self.quick.take() else { return };
         quick.spots.clear();
-        let area = self.quick_area();
         self.paint.fill(Area::new(area.x, area.y + area.h, area.w, 14.0), 0.0, Colour(0, 0.0042));
         self.paint.shadow(area, 18.0, 16.0, 0.42);
         self.paint.fill(area, 18.0, Colour(0x0b0d13, 1.0));

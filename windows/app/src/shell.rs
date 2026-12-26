@@ -96,6 +96,16 @@ pub fn key_of(program: &str) -> String {
     format!("exe:{}", program.to_lowercase())
 }
 
+/// The file that a process runs.
+pub fn file_of(id: u32) -> Option<String> {
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).ok()?;
+        let program = program(process);
+        let _ = CloseHandle(process);
+        program
+    }
+}
+
 /// The app that a process belongs to: its key, and what opens it.
 pub fn of(id: u32) -> Option<(String, String)> {
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).ok()? };
