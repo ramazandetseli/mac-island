@@ -1,14 +1,64 @@
 //! Everything Kavra says, in English and Turkish.
 use chrono::{DateTime, Datelike, Days, Local, TimeZone, Timelike};
 use kavra_core::{limits::Left, Snapshot};
+use std::cell::Cell;
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::OnceLock;
 
+/// 0 is the language of Windows, 1 is English and 2 is Turkish.
+static APP: AtomicU8 = AtomicU8::new(0);
+/// What the person chose in Telegram. It has nothing to do with the language on the screen.
+static PHONE: AtomicU8 = AtomicU8::new(0);
+thread_local! {
+    static WRITING: Cell<bool> = const { Cell::new(false) };
+}
+
+fn code(language: &str) -> u8 {
+    match language {
+        "en" => 1,
+        "tr" => 2,
+        _ => 0,
+    }
+}
+
+pub fn choose(language: &str) {
+    APP.store(code(language), Relaxed);
+}
+
+pub fn choose_phone(language: &str) {
+    PHONE.store(code(language), Relaxed);
+}
+
+/// From here on, this thread writes to the phone.
+pub fn to_phone() {
+    WRITING.set(true);
+}
+
+/// Says something to the phone from a thread that mostly speaks to the screen.
+pub fn for_phone<T>(act: impl FnOnce() -> T) -> T {
+    let old = WRITING.replace(true);
+    let said = act();
+    WRITING.set(old);
+    said
+}
+
 pub fn turkish() -> bool {
-    static TURKISH: OnceLock<bool> = OnceLock::new();
-    *TURKISH.get_or_init(|| match std::env::var("KAVRA_LANGUAGE") {
-        Ok(language) => language == "tr",
-        _ => unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x1f },
-    })
+    static WINDOWS: OnceLock<bool> = OnceLock::new();
+    let windows = || {
+        *WINDOWS.get_or_init(|| match std::env::var("KAVRA_LANGUAGE") {
+            Ok(language) => language == "tr",
+            _ => unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x1f },
+        })
+    };
+    let app = || match APP.load(Relaxed) {
+        0 => windows(),
+        chosen => chosen == 2,
+    };
+    match PHONE.load(Relaxed) {
+        0 => app(),
+        chosen if WRITING.get() => chosen == 2,
+        _ => app(),
+    }
 }
 
 pub fn l<T>(english: T, local: T) -> T {

@@ -11,6 +11,7 @@ class Desk {
     this.socket.addEventListener("close", event => { this.closed = event.code })
   }
   async pair() { return (await (await this.ask("pair", { name: this.name })).json()).result }
+  state(os, features) { return this.ask("state", { os, version: "0.25.0", features }) }
   got() { return this.news.filter(one => one.update) }
 }
 const ann = { id: 11, first_name: "Ann", language_code: "en" }, can = { id: 22, first_name: "Can", last_name: "Öz", language_code: "tr" }
@@ -62,10 +63,36 @@ const form = last("sendPhoto"), parsed = await new Response(Buffer.from(form.bod
 say(parsed.get("chat_id") === "11" && parsed.get("caption") === "MacBook\nBak şuna" && file.name === "çar'şı.png" && Buffer.compare(Buffer.from(await file.arrayBuffer()), Buffer.from(picture)) === 0, "whole, with its words, to its own person")
 const voice = await mac.ask("file/abc", undefined, { method: "GET", body: undefined }); say(await voice.text() === "a voice" && decodeURIComponent(voice.headers.get("X-Name")) === "a b.oga", "a file comes without showing the bot's key")
 
+// What each computer can do, and the person's language
+const full = { live_screen_view: "on", selfie: "permission", screenshot: "on", system_monitoring: "on", process_management: "on", weekly_report: "on", file_management: "on", music_control: "on", lock_computer: "on", body_taps: "on" }
+const keys = markup => markup?.keyboard?.flat().map(key => key.text) ?? []
+say((await mac.state("mac", full)).ok && (await pc.state("windows", { ...full, live_screen_view: "unsupported", selfie: "unsupported", screenshot: "off", body_taps: "unsupported", rubbish: "on" })).ok, "computers say what they can do")
+say((await mac.state("toaster", full)).status === 400 && (await fetch(base + "/state", { method: "POST", body: "{}" })).status === 401, "nonsense and strangers are refused")
+await mac.ask("call/sendMessage", { text: "hello" }); sent = last("sendMessage").body
+say(keys(sent.reply_markup).join() === "Live screen,🔒 Selfie,Photo of the screen,Status,Jobs,My week,Shelf,Music,Lock", "the next message brings the buttons, with a lock where something is missing: " + keys(sent.reply_markup))
+await mac.ask("call/sendMessage", { text: "hello" }); say(!last("sendMessage").body.reply_markup, "and only when they have changed")
+await pc.ask("call/sendMessage", { text: "hello" }); say(!last("sendMessage").body.reply_markup, "a computer that is not chosen does not change them")
+let count = mac.got().length; await tell(ann, { text: "🔒 Selfie" }); await nap(80); say(mac.got().length === count && last("sendMessage").body.text.includes("waits for a permission on MacBook"), "a locked button says why: " + last("sendMessage").body.text)
+await tell(ann, { text: "Live screen" }); await until(() => mac.got().length > count); say(mac.got().at(-1).feature === "live_screen_view" && mac.got().at(-1).language === "en", "an open one arrives as a feature, with the person's language")
+await tell(ann, { data: "~pc:2" }); sent = last("sendMessage").body; say(keys(sent.reply_markup).slice(0, 4).join() === "🔒 Live screen,🔒 Selfie,🔒 Photo of the screen,Status", "another computer, other buttons: " + keys(sent.reply_markup))
+count = pc.got().length; await tell(ann, { text: "Live screen" }); await nap(80); say(pc.got().length === count && last("sendMessage").body.text.includes("only on a Mac"), "an old button is refused too: " + last("sendMessage").body.text)
+await tell(ann, { text: "Photo of the screen" }); say(last("sendMessage").body.text.includes("switch it on"), "not allowed is something else than not possible")
+await tell(ann, { text: "/features" }); sent = last("sendMessage").body; const lock = sent.reply_markup.inline_keyboard.flat().find(button => button.text === "🔒 Taps on the case")
+await tell(ann, { data: lock.callback_data }); say(sent.text.includes("✓ Jobs") && last("answerCallbackQuery").body.text.includes("motion sensor"), "the whole list explains itself: " + last("answerCallbackQuery").body.text)
+await pc.state("windows", { ...full, live_screen_view: "unsupported", selfie: "unsupported" }); await pc.ask("call/sendMessage", { text: "On" }); say(keys(last("sendMessage").body.reply_markup).includes("Photo of the screen"), "what opens on the computer opens in the bot")
+await tell(ann, { text: "/language" }); await tell(ann, { data: "~lang:tr" }); sent = last("sendMessage").body
+say(keys(sent.reply_markup).includes("🔒 Canlı ekran") && sent.text.includes("Türkçe") && await until(() => mac.news.at(-1).language === "tr" && pc.news.at(-1).language === "tr"), "the language changes, and every computer hears it")
+say(last("setMyCommands").body.scope.chat_id === 11 && last("setMyCommands").body.commands[0].description === "Düğmeleri göster", "the commands too, only for this person")
+await tell(ann, { text: "Live screen" }); say(last("sendMessage").body.text.includes("sadece Mac"), "a button in the old language still works")
+await tell(can, { text: "Karnem" }); await until(() => other.got().at(-1).update.message.text === "Karnem"); say(!("feature" in other.got().at(-1)), "an old Kavra gets everything as before")
+await tell(can, { text: "/language" }); say(last("sendMessage").body.reply_markup.inline_keyboard[0][1].text === "✓ Türkçe", "each person has an own language")
+await pc.listen(); await until(() => pc.news.at(-1)?.hello); say(pc.news.at(-1).hello.language === "tr", "a computer hears it when it comes back")
+pc.news = []
+
 await mac.ask("forget"); say(await until(() => mac.closed === 4001) && (await mac.ask("call/sendMessage", { text: "x" })).status === 401, "a computer can leave")
-await tell(ann, { text: "who is left" }); say(await until(() => pc.got().length === 2), "and the other one takes its place")
+await tell(ann, { text: "who is left" }); say(await until(() => pc.got().length === 1), "and the other one takes its place")
 await tell(ann, { text: "twice", update: 5000 }); await tell(ann, { text: "twice", update: 5000 })
-await nap(100); say(pc.got().length === 3, "what Telegram says twice is done once")
+await nap(100); say(pc.got().length === 2, "what Telegram says twice is done once")
 await pc.ask("forget"); await tell(ann, { text: "hi" }); say(last("sendMessage").body.text.includes("no computer yet"), "after the last one nothing is left")
 say(!JSON.stringify([mac.news, pc.news, other.news]).includes(KEY), "no computer ever sees the bot's key")
 await end()

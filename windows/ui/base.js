@@ -1,6 +1,7 @@
 const { invoke } = window.__TAURI__.core
 const { listen } = window.__TAURI__.event
-const turkish = navigator.language.toLowerCase().startsWith("tr")
+const asked = new URLSearchParams(location.search)
+const turkish = (asked.get("lang") ?? navigator.language).toLowerCase().startsWith("tr")
 document.documentElement.lang = turkish ? "tr" : "en"
 const L = (english, local) => turkish ? local : english
 const $ = id => document.getElementById(id)

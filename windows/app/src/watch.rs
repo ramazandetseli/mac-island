@@ -57,7 +57,7 @@ pub fn listen() {
 pub fn start() {
     let _ = WINDOWS.set(std::thread::spawn(windows).thread().clone());
     std::thread::spawn(crate::update::watch);
-    let panel = [std::thread::spawn(prices), std::thread::spawn(facts), std::thread::spawn(claude), std::thread::spawn(songs)];
+    let panel = [std::thread::spawn(prices), std::thread::spawn(facts), std::thread::spawn(claude), std::thread::spawn(songs), std::thread::spawn(crate::tray::watch)];
     lock(&KAVRA.sleepers).extend(panel.iter().map(|one| one.thread().clone()));
 }
 
@@ -68,7 +68,9 @@ fn screen() -> (RECT, f32) {
         let _ = GetMonitorInfoW(monitor, &mut about);
         let (mut x, mut y) = (96, 96);
         let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y);
-        (about.rcMonitor, x as f32 / 96.0)
+        // The check script plays a small laptop with this.
+        let more = std::env::var("KAVRA_SCALE").ok().and_then(|text| text.parse::<f32>().ok()).unwrap_or(1.0);
+        (about.rcMonitor, x as f32 / 96.0 * more)
     }
 }
 
@@ -192,7 +194,7 @@ fn windows() {
             news();
         }
         if !STIRRED.load(Relaxed) {
-            park_timeout(Duration::from_millis(500));
+            park_timeout(Duration::from_millis(if crate::tray::saving() { 1000 } else { 500 }));
         }
         if STIRRED.load(Relaxed) {
             // Windows says many things at once. A short wait hears them all.
@@ -251,7 +253,12 @@ fn facts() {
             news();
             phone::saw(&old, &next);
         }
-        park_timeout(Duration::from_secs(if busy { 4 } else { 20 }));
+        park_timeout(Duration::from_secs(match (busy, crate::tray::saving()) {
+            (true, false) => 4,
+            (true, true) => 8,
+            (false, false) => 20,
+            (false, true) => 60,
+        }));
     }
 }
 

@@ -1,5 +1,5 @@
 //! The phone: Kavra's shared Telegram bot. This computer has a secret of its own at the bot's server, so it only hears and answers its own person.
-use crate::config::{folder, home, note};
+use crate::config::{folder, home, note, Settings};
 use crate::words::{self, l};
 use crate::{city, jobs, lock, media, shell, watch, wire, Facts, KAVRA};
 use base64::{engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD}, Engine};
@@ -29,6 +29,8 @@ pub struct Saved {
     pub person: String,
     /// The phone may also give jobs and see the screen, not only the numbers.
     pub full: bool,
+    /// What the person chose in Telegram. It can differ from the language on the screen.
+    pub language: String,
 }
 
 static SAVED: Mutex<Option<Saved>> = Mutex::new(None);
@@ -72,8 +74,12 @@ impl Saved {
     }
 
     fn send_picture(&self, name: &str, data: &[u8]) -> bool {
+        self.send("/photo", name, data)
+    }
+
+    fn send(&self, path: &str, name: &str, data: &[u8]) -> bool {
         let about = STANDARD.encode(json!({ "name": name }).to_string());
-        wire::ask(&self.relay, &self.secret, "POST", "/photo", &format!("X-About: {about}\r\n"), data).is_some_and(|answer| answer.code == 200)
+        wire::ask(&self.relay, &self.secret, "POST", path, &format!("X-About: {about}\r\n"), data).is_some_and(|answer| answer.code == 200)
     }
 }
 
@@ -99,7 +105,9 @@ pub fn allow(full: bool) {
     if let Some(mut saved) = Saved::load() {
         saved.full = full;
         saved.keep();
-        saved.write(if full { l("On: from here you can now give jobs and see the screen. Start a job with /job and what you want done.", "Açıldı: artık buradan iş verebilir, ekranı görebilirsin. İş vermek için /is yazıp yanına ne istediğini ekle.") } else { l("Off: from here you can now only look.", "Kapatıldı: artık buradan sadece bakabilirsin.") }, None);
+        words::choose_phone(&saved.language);
+        tell_state(&saved);
+        words::for_phone(|| saved.write(if full { l("On: from here you can now give jobs and see the screen. Start a job with /job and what you want done.", "Açıldı: artık buradan iş verebilir, ekranı görebilirsin. İş vermek için /is yazıp yanına ne istediğini ekle.") } else { l("Off: from here you can now only look.", "Kapatıldı: artık buradan sadece bakabilirsin.") }, None));
     }
 }
 
@@ -118,6 +126,58 @@ pub fn code(link: &str) -> Option<(String, i32)> {
     Some((path, size))
 }
 
+// ---- what this computer can do
+
+/// What the shared list in relay/features.js should show for this computer right now.
+fn features(saved: &Saved) -> Value {
+    let settings = Settings::load();
+    let allowed = |ready: &'static str| if saved.full { ready } else { "off" };
+    let switched = |on: bool| if on { "on" } else { "switched_off" };
+    json!({
+        "live_screen_view": "unsupported",
+        "remote_control": "unsupported",
+        "screen_jobs": "unsupported",
+        "selfie": "unsupported",
+        "voice_message": "unsupported",
+        "lip_reading": "unsupported",
+        "body_taps": "unsupported",
+        "screenshot": allowed("on"),
+        "process_management": allowed(if crate::door::has_claude() { "on" } else { "setup" }),
+        "file_management": allowed("on"),
+        "system_monitoring": "on",
+        "weekly_report": "on",
+        "music_control": "on",
+        "lock_computer": "on",
+        "clipboard": "on",
+        "file_receive": "on",
+        "own_bar": switched(settings.taskbar),
+        "own_search": switched(settings.taskbar && settings.launcher),
+    })
+}
+
+/// What the bot's server heard last.
+static TOLD: Mutex<Option<Value>> = Mutex::new(None);
+
+/// Tells the bot's server, but only what is new. An older server does not know this.
+fn tell_state(saved: &Saved) -> bool {
+    let state = json!({ "os": "windows", "version": crate::update::VERSION, "features": features(saved) });
+    if lock(&TOLD).as_ref() == Some(&state) {
+        return true;
+    }
+    let done = saved.post("/state", &state).is_some();
+    if done {
+        *lock(&TOLD) = Some(state);
+    }
+    done
+}
+
+/// Something may be different now, such as a setting.
+pub fn state() {
+    if let Some(saved) = paired() {
+        std::thread::spawn(move || tell_state(&saved));
+    }
+}
+
 // ---- the line to the phone
 
 pub fn start() {
@@ -134,6 +194,7 @@ pub fn reload() {
     if old.map(|old| old.secret) != new.map(|new| new.secret) {
         wire::cut();
     }
+    state();
     if let Some(listener) = LISTENER.get() {
         listener.unpark();
     }
@@ -141,6 +202,7 @@ pub fn reload() {
 
 fn listen() {
     shell::com();
+    words::to_phone();
     let mut pause = 2;
     loop {
         let Some(saved) = Saved::load() else {
@@ -149,6 +211,7 @@ fn listen() {
             continue;
         };
         *lock(&SAVED) = Some(saved.clone());
+        words::choose_phone(&saved.language);
         if let Some(mut line) = wire::listen(&saved.relay, &saved.secret) {
             while let Some(text) = line.hear() {
                 pause = 2;
@@ -176,16 +239,38 @@ pub fn paired() -> Option<Saved> {
 }
 
 fn take(news: &Value) {
+    let speaks = |about: &Value| about["language"].as_str().map(String::from);
+    if let Some(language) = speaks(news) {
+        learn(&language);
+    }
     if !news["update"].is_null() {
-        return update(&news["update"]);
+        return update(&news["update"], news["feature"].as_str());
     }
     let about = if news["paired"].is_null() { &news["hello"] } else { &news["paired"] };
     let Some(chat) = about["chat"].as_i64() else { return };
-    let Some(mut saved) = lock(&SAVED).clone().filter(|saved| saved.chat == 0) else { return };
+    if let Some(language) = speaks(about) {
+        learn(&language);
+    }
+    *lock(&TOLD) = None;
+    let Some(mut saved) = lock(&SAVED).clone() else { return };
+    if saved.chat != 0 {
+        tell_state(&saved);
+        return;
+    }
     (saved.chat, saved.person) = (chat, about["person"].as_str().unwrap_or("").into());
     saved.keep();
     *lock(&SAVED) = Some(saved.clone());
     welcome(&saved);
+}
+
+/// The language that the person speaks with the bot.
+fn learn(language: &str) {
+    words::choose_phone(language);
+    let mut known = lock(&SAVED);
+    if let Some(saved) = known.as_mut().filter(|saved| saved.language != language) {
+        saved.language = language.into();
+        saved.keep();
+    }
 }
 
 fn titles() -> [&'static str; 6] {
@@ -199,7 +284,9 @@ fn welcome(saved: &Saved) {
         format!("Connected to {name}. I tell you when a job is done and when a limit runs low. Use the buttons for the rest. What you write here is copied to the computer's clipboard, and a file you send goes to its Downloads."),
         format!("{name} bağlandı. İş bitince ve limit azalınca haber veririm. Gerisi için alttaki düğmeleri kullan. Buraya yazdığın bilgisayarın panosuna kopyalanır, gönderdiğin dosya İndirilenler'e gider."),
     );
-    saved.write(&text, Some(json!({ "keyboard": keys, "resize_keyboard": true, "is_persistent": true })));
+    // The server puts the buttons under it, with a lock on what this computer cannot do. An older one leaves that to us.
+    let known = tell_state(saved);
+    saved.write(&text, (!known).then(|| json!({ "keyboard": keys, "resize_keyboard": true, "is_persistent": true })));
 }
 
 fn player() -> Value {
@@ -210,7 +297,7 @@ fn player() -> Value {
     ] })
 }
 
-fn update(update: &Value) {
+fn update(update: &Value, feature: Option<&str>) {
     let Some(saved) = paired() else { return };
     let query = &update["callback_query"];
     let message = if query.is_null() { &update["message"] } else { &query["message"] };
@@ -226,7 +313,13 @@ fn update(update: &Value) {
             }
             // Some of it takes time, and the line has to go on listening.
             let (data, message) = (data.to_string(), message["message_id"].as_i64().unwrap_or(0));
-            std::thread::spawn(move || jobs::press(&saved, &data, message));
+            std::thread::spawn(move || {
+                words::to_phone();
+                match data.strip_prefix("file:") {
+                    Some(key) => send_shelf(&saved, key),
+                    None => drop(jobs::press(&saved, &data, message)),
+                }
+            });
             return;
         }
         match data {
@@ -248,7 +341,11 @@ fn update(update: &Value) {
     if text.starts_with("/start") {
         return welcome(&saved);
     }
-    match titles().iter().position(|title| *title == text) {
+    const ORDER: [&str; 6] = ["process_management", "system_monitoring", "weekly_report", "screenshot", "music_control", "lock_computer"];
+    if feature == Some("file_management") {
+        return if saved.full { show_shelf(&saved) } else { closed(&saved) };
+    }
+    match feature.map_or_else(|| titles().iter().position(|title| *title == text), |feature| ORDER.iter().position(|one| *one == feature)) {
         Some(0) => jobs::list(&saved),
         Some(1) => saved.write(&status(), None),
         Some(2) => {
@@ -278,6 +375,35 @@ fn update(update: &Value) {
             let copied = arboard::Clipboard::new().and_then(|mut board| board.set_text(text));
             saved.write(if copied.is_ok() { l("Copied to the computer's clipboard.", "Bilgisayarın panosuna kopyaladım.") } else { l("The clipboard was busy. Send it again.", "Pano meşguldü. Yeniden gönder.") }, saved.full.then(|| jobs::offer(text)));
         }
+    }
+}
+
+// ---- the shelf
+
+fn mark(path: &std::path::Path) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    path.hash(&mut hasher);
+    format!("{:x}", hasher.finish())
+}
+
+fn show_shelf(saved: &Saved) {
+    let files: Vec<_> = lock(&KAVRA.shelf).iter().filter(|path| path.is_file()).take(8).cloned().collect();
+    if files.is_empty() {
+        return saved.write(l("The shelf is empty. On the computer, drop a file on Kavra's island and put it on the shelf.", "Raf boş. Bilgisayarda bir dosyayı Kavra'nın adasına bırakıp rafa koy."), None);
+    }
+    let rows: Vec<Value> = files.iter().map(|path| json!([{ "text": kavra_core::jobs::clip(&path.file_name().unwrap_or_default().to_string_lossy(), 40), "callback_data": format!("file:{}", mark(path)) }])).collect();
+    saved.write(l("Which one should I send you?", "Hangisini göndereyim?"), Some(json!({ "inline_keyboard": rows })));
+}
+
+fn send_shelf(saved: &Saved, key: &str) {
+    let Some(path) = lock(&KAVRA.shelf).iter().find(|path| mark(path) == key).cloned() else {
+        return saved.write(l("That file is no longer on the shelf.", "O dosya artık rafta değil."), None);
+    };
+    let small = path.metadata().is_ok_and(|about| about.len() > 0 && about.len() < 49_000_000);
+    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    if !small || !std::fs::read(&path).is_ok_and(|data| saved.send("/document", &name, &data)) {
+        saved.write(l("I could not send it. The limit is 50 MB.", "Gönderemedim. En fazla 50 MB olabilir."), None);
     }
 }
 
@@ -347,6 +473,13 @@ pub fn saw(old: &Facts, new: &Facts) {
         crate::news();
     }
     let Some(saved) = paired() else { return };
+    let news = words::for_phone(|| headlines(old, new, &done, now));
+    if !news.is_empty() {
+        std::thread::spawn(move || news.iter().for_each(|text| saved.write(text, None)));
+    }
+}
+
+fn headlines(old: &Facts, new: &Facts, done: &[&kavra_core::Session], now: i64) -> Vec<String> {
     let mut news = Vec::new();
     for work in done {
         let prompt: String = work.prompt.chars().take(300).collect();
@@ -362,7 +495,5 @@ pub fn saw(old: &Facts, new: &Facts) {
             }
         }
     }
-    if !news.is_empty() {
-        std::thread::spawn(move || news.iter().for_each(|text| saved.write(text, None)));
-    }
+    news
 }

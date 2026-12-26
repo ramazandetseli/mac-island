@@ -13,6 +13,8 @@ pub struct Pin {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// "auto" is the language of Windows.
+    pub language: String,
     pub icon: f64,
     pub grow: f64,
     pub gap: f64,
@@ -25,6 +27,8 @@ pub struct Settings {
     pub clock: bool,
     pub start: bool,
     pub island: bool,
+    /// The network, the sound and the battery beside the clock.
+    pub tray: bool,
     /// A line at the right end that shows the desktop.
     pub desk: bool,
     /// The start button opens Kavra's own search.
@@ -63,6 +67,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Settings {
         Settings {
+            language: "auto".into(),
             icon: 34.0,
             grow: 1.75,
             gap: 8.0,
@@ -75,6 +80,7 @@ impl Default for Settings {
             clock: true,
             start: true,
             island: true,
+            tray: true,
             desk: true,
             launcher: true,
             winkey: true,

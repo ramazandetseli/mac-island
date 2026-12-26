@@ -26,7 +26,7 @@ writeFileSync(join(home, ".claude/projects/magaza/a.jsonl"), [6, 5, 3, 2, 1].map
 writeFileSync(join(home, "bin/claude.cmd"), "@echo Current session: 12%% used, resets 11pm (UTC)\r\n@echo Current week (all models): 31%% used, resets 11pm (UTC)\r\n")
 
 const claude = join(home, ".claude/settings.json"); writeFileSync(claude, '{"model":"opus"}')
-const env = { ...process.env, KAVRA_HOME: home, USERPROFILE: home, PATH: join(home, "bin") + ";" + process.env.PATH, KAVRA_CHECK_PORT: "9333", KAVRA_RELEASES: "http://127.0.0.1:9444/latest", KAVRA_RELAY: "http://127.0.0.1:9445" }
+const env = { ...process.env, KAVRA_HOME: home, USERPROFILE: home, PATH: join(home, "bin") + ";" + process.env.PATH, KAVRA_CHECK_PORT: "9333", KAVRA_BATTERY: "80+", KAVRA_RELEASES: "http://127.0.0.1:9444/latest", KAVRA_RELAY: "http://127.0.0.1:9445" }
 // a server for the phone that only gives links
 createServer((ask, answer) => answer.end(JSON.stringify({ ok: true, result: { link: "https://t.me/KavraTestBot?start=" + "k".repeat(48), bot: "KavraTestBot", id: 1 } }))).listen(9445, "127.0.0.1")
 // a small GitHub with a newer version, whose file is first a wrong one
@@ -106,6 +106,7 @@ await press(spot("menu", "Use the Kavra bar").at)
 await is(now => !now.small, "one click changes to the Kavra bar"); await until(() => hand("taskbar") === "False", "and the Windows taskbar goes away"); await nap(1500)
 const work = Number(hand("area").split(" ")[1]); say(work < full && work > full - 120, `windows leave room for the bar: ${work} of ${full}`)
 photo("2-bar.png")
+await is(now => now.items.some(item => item.key === "tray") && now.tray[2] === 80 && now.tray[0] === 4, "network, sound and battery are on the bar"); say(true, "tray: " + JSON.stringify(state().tray))
 hand("move", ...item("notepad").at); await is(now => now.grow === 1 && now.name && now.items.find(item => item.key.includes("notepad")).wide > now.icon * 1.5, "the icon grows under the real mouse"); photo("3-grown.png")
 const before = hand("front"); hand("click"); await nap(1200); const after = hand("front"); hand("click"); await nap(1200); const again = hand("front")
 say(before !== after || after !== again, `a click brings the window up and down: "${before}" > "${after}" > "${again}"`)
@@ -142,6 +143,8 @@ const page = await until(() => browser.contexts()[0].pages().find(page => page.u
 page.on("pageerror", trouble => say(false, "page: " + trouble.message))
 await until(() => hand("front") === "Kavra settings", "in front"); await nap(1500); photo("7-settings.png")
 await page.evaluate(() => save({ look: "dusk", icon: 46 })); await is(now => now.look === "dusk" && now.icon === 46, "a change shows on the bar"); await nap(1500); photo("8-dusk.png")
+const speak = async (name, lang) => { await page.getByRole("button", { name, exact: true }).click(); await until(() => page.url().includes("lang=" + lang) && page.locator("#tabs button").count(), "the settings speak " + name) }
+await speak("Türkçe", "tr"); say(await page.getByRole("tab", { name: "Özellikler" }).count() === 1, "in Turkish"); await is(now => /Oca|Şub|Mar|Nis|May|Haz|Tem|Ağu|Eyl|Eki|Kas|Ara/.test(now.date), "and so does the bar, at once: " + state().date); await nap(700); photo("8-turkish.png"); await speak("English", "en")
 await page.getByRole("tab", { name: "Apps" }).click(); await nap(4000); photo("9-apps.png")
 const apps = await page.evaluate(() => invoke("all_apps")); say(apps.length > 5 && apps[0].pinned, `installed apps are listed: ${apps.length}, ${apps.slice(0, 12).map(app => app.name).join(", ")}`)
 const extra = apps.find(app => !app.pinned && !/explorer|notepad|edge|terminal/i.test(app.name)); await page.evaluate(key => invoke("pin", { key, on: true }), extra.key)
@@ -188,6 +191,17 @@ await press(item("clock").at, "right"); await is(now => now.menu, "the clock's m
 say(hand("taskbar") === "True" && over() === "KavraBar", "with the island on it"); photo("13-back.png")
 await press(item("island").at, "right"); await is(now => now.menu, "the island's menu"); await press(spot("menu", "Use the Kavra bar").at); await until(() => hand("taskbar") === "False", "and away again"); await nap(1000)
 kavra.kill(); await until(() => hand("taskbar") === "True", "Kavra is killed and the Windows taskbar comes back")
+// a small laptop on its battery: 819 by 614, which is less than a 1366 by 768 screen at 125%
+newer = false; await nap(1500)
+const small = spawn(program, { env: { ...env, KAVRA_SCALE: "1.25", KAVRA_BATTERY: "22" }, stdio: "ignore" })
+await is(now => now.saving && now.tray?.[2] === 22 && now.items.some(item => item.key === "tray"), "a laptop without its cable", 40000); await nap(1500); photo("13-laptop.png")
+const fits = async (what, open) => { await is(open, what); await nap(700); say(state().over <= 0, `${what} fits a small screen (${state().over})`); photo(`13-laptop-${what.split(" ").at(-1)}.png`) }
+await press(item("island").at); await fits("the panel", now => now.rise === 1); await press(item("island").at); await is(now => now.rise === 0, "closed")
+await press(item("start").at); await fits("the search", now => now.find); hand("type", 0, 0, "{ESC}"); await is(now => !now.find, "closed")
+await press(item("island").at, "right"); await fits("the menu", now => now.menu); await press(spot("menu", "Show me around").at); await is(now => now.tour === 1 && now.rise === 1, "the tour"); let widest = 0
+for (let page = 2; page <= 4; page++) { await press(spot("panel", "next").at); await is(now => now.tour === page, "page " + page); await nap(400); widest = Math.max(widest, state().over) } say(widest <= 0, "the tour fits too")
+await press(spot("panel", "next").at); await is(now => now.tour === 0, "its end"); if (state().winter) { await nap(1500); say(!state().snows, "no falling snow on the battery") }
+small.kill(); await until(() => hand("taskbar") === "True", "and away"); newer = true
 right = true; const again2 = spawn(program, { env, stdio: "ignore" })
 await is(now => now.offer?.version === "9.9.9" && now.rise === 1, "the next start finds the newer version by itself", 40000); await nap(500); await press(spot("panel", "update").at)
 const running = () => execFileSync("powershell", ["-NoProfile", "-Command", "(Get-Process kavra -ErrorAction SilentlyContinue).Path"], { encoding: "utf8" }).trim().toLowerCase().split(/\r?\n/)

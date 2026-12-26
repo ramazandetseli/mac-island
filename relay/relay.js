@@ -1,13 +1,15 @@
 // One Telegram bot for everybody who uses Kavra. It carries each person's messages to that person's own computers, and only there.
-// Nothing that people write is stored or logged. What is kept: which chat belongs to which computer, and the computer's name.
+// Nothing that people write is stored or logged. What is kept: which chat belongs to which computer, the computer's name, what it can do, and the person's language.
 import { DurableObject } from "cloudflare:workers"
 import picture from "./profile.jpg"
+import { features, find, keyboard, languages, named, open, pressed, say, tidy, why } from "./features.js"
 
 const MINUTES = 60_000, CODE = 10 * MINUTES
 const encoder = new TextEncoder()
 const json = (body, status = 200) => Response.json(body, { status })
 const no = (status, description) => json({ ok: false, error_code: status, description }, status)
-const say = (from, english, turkish) => from?.language_code?.startsWith("tr") ? turkish : english
+/// The language that Telegram says, until the person chooses one.
+const guess = from => from?.language_code?.startsWith("tr") ? "tr" : "en"
 
 const plain = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
 const hash = async text => plain(await crypto.subtle.digest("SHA-256", encoder.encode(text)))
@@ -55,17 +57,17 @@ export class Computer extends DurableObject {
     await this.ctx.storage.deleteAll()
   }
 
-  async accept(code, chat, person, self) {
+  async accept(code, chat, person, self, language) {
     const invite = await this.ctx.storage.get("invite")
     if (!invite || invite.ends < Date.now() || invite.code !== await hash(code)) return null
     await this.ctx.storage.delete("invite")
     const old = await this.ctx.storage.get("owner")
     if (old && old.chat !== chat) await this.env.PERSON.get(this.env.PERSON.idFromName(String(old.chat))).remove(self)
-    const slot = await this.env.PERSON.get(this.env.PERSON.idFromName(String(chat))).add(self, invite.name)
+    const owner = this.env.PERSON.get(this.env.PERSON.idFromName(String(chat))), slot = await owner.add(self, invite.name)
     if (!slot) return { full: true }
     await this.ctx.storage.put("owner", { chat, slot, name: invite.name, person })
     await this.ctx.storage.deleteAlarm()
-    this.pass({ paired: { chat, person } })
+    this.pass({ paired: { chat, person, language: await owner.speaks(language) } })
     return { name: invite.name }
   }
 
@@ -76,6 +78,15 @@ export class Computer extends DurableObject {
     if (owner) await this.env.PERSON.get(this.env.PERSON.idFromName(String(owner.chat))).remove(self)
     await this.clear()
   }
+
+  /// What this computer can do right now. It says so when it connects and whenever that changes.
+  async report(raw) {
+    const about = tidy(raw)
+    if (about) await this.ctx.storage.put("about", about)
+    return !!about
+  }
+
+  async about() { return await this.ctx.storage.get("about") ?? null }
 
   here() { return this.ctx.getWebSockets().some(socket => socket.readyState === WebSocket.OPEN) }
 
@@ -91,7 +102,8 @@ export class Computer extends DurableObject {
     const [theirs, ours] = Object.values(new WebSocketPair())
     this.ctx.acceptWebSocket(ours)
     const owner = await this.owner()
-    ours.send(JSON.stringify({ hello: owner ? { chat: owner.chat, person: owner.person } : null }))
+    const language = owner && await this.env.PERSON.get(this.env.PERSON.idFromName(String(owner.chat))).speaks()
+    ours.send(JSON.stringify({ hello: owner ? { chat: owner.chat, person: owner.person, language } : null }))
     return new Response(null, { status: 101, webSocket: theirs })
   }
 
@@ -129,11 +141,51 @@ export class Person extends DurableObject {
 
   room(one) { return this.env.COMPUTER.get(this.env.COMPUTER.idFromName(one.room)) }
 
-  async choose(from, all, current) {
+  /// The person's language: what they chose, or what Telegram said first.
+  async speaks(first) {
+    const known = await this.ctx.storage.get("language")
+    if (known || !first) return known ?? "en"
+    await this.ctx.storage.put("language", first)
+    return first
+  }
+
+  async choose(language, all, current) {
     const states = await Promise.all(all.map(one => this.room(one).here()))
     return {
-      text: say(from, "Which computer should I talk to?", "Hangi bilgisayarla konuşayım?"),
-      reply_markup: { inline_keyboard: all.map((one, at) => [{ text: `${one.slot === current ? "✓ " : ""}${one.name}${states[at] ? "" : say(from, " (off)", " (kapalı)")}`, callback_data: `~pc:${one.slot}` }]) },
+      text: say(language, "Which computer should I talk to?", "Hangi bilgisayarla konuşayım?"),
+      reply_markup: { inline_keyboard: all.map((one, at) => [{ text: `${one.slot === current ? "✓ " : ""}${one.name}${states[at] ? "" : say(language, " (off)", " (kapalı)")}`, callback_data: `~pc:${one.slot}` }]) },
+    }
+  }
+
+  /// The buttons under the chat, for the chosen computer. Without "always" only when they have changed, so they can travel with the next message.
+  async keys(slot, always = false) {
+    const [all, current, language] = [await this.all(), await this.ctx.storage.get("current"), await this.speaks()]
+    if (slot && slot !== current) return null
+    const target = all.find(one => one.slot === current), about = target && await this.room(target).about()
+    if (!about) return null
+    const keys = keyboard(about, language), shown = await hash(JSON.stringify(keys))
+    if (!always && shown === await this.ctx.storage.get("shown")) return null
+    await this.ctx.storage.put("shown", shown)
+    return keys
+  }
+
+  /// Everything the chosen computer can do, and what is locked there.
+  async overview(language, target) {
+    const about = await this.room(target).about()
+    if (!about) return { text: say(language, `Kavra on ${target.name} is too old to say what it can do. Update it there.`, `${target.name} üzerindeki Kavra ne yapabildiğini söyleyemeyecek kadar eski. Orada güncelle.`) }
+    const locked = features.filter(one => !open(one, about)), off = !await this.room(target).here()
+    const rows = locked.map(one => ({ text: "🔒 " + named(one, language), callback_data: `~why:${target.slot}:${one.id}` }))
+    return {
+      text: [target.name + (off ? say(language, " (off)", " (kapalı)") : ""), "", ...features.filter(one => open(one, about)).map(one => "✓ " + named(one, language)),
+        ...locked.length ? ["", say(language, "Locked here. Press one to see why:", "Burada kilitli olanlar. Nedenini görmek için birine bas:")] : []].join("\n"),
+      reply_markup: { inline_keyboard: Array.from({ length: Math.ceil(rows.length / 2) }, (_, at) => rows.slice(at * 2, at * 2 + 2)) },
+    }
+  }
+
+  tongues(language) {
+    return {
+      text: say(language, "Which language should I speak?", "Hangi dilde konuşayım?"),
+      reply_markup: { inline_keyboard: [Object.entries(languages).map(([code, name]) => ({ text: (code === language ? "✓ " : "") + name, callback_data: `~lang:${code}` }))] },
     }
   }
 
@@ -143,20 +195,48 @@ export class Person extends DurableObject {
     await this.ctx.storage.put("seen", [...seen, update.update_id].slice(-20))
     const query = update.callback_query, message = query?.message ?? update.message, from = (query ?? message).from, chat = message.chat.id
     const answer = body => telegram(this.env, "sendMessage", { chat_id: chat, ...body })
+    const calm = (text, more) => telegram(this.env, "answerCallbackQuery", { callback_query_id: query.id, ...text && { text: text.slice(0, 200) }, ...more })
+    const rewrite = body => telegram(this.env, "editMessageText", { chat_id: chat, message_id: message.message_id, ...body })
     const all = await this.all()
-    let current = await this.ctx.storage.get("current")
     if (!all.length) {
       await this.ctx.storage.deleteAll()
-      return answer({ text: say(from, "This chat has no computer yet. Install Kavra, open its phone page and press Connect: github.com/ramazandetseli/mac-island", "Bu sohbete bağlı bilgisayar yok. Kavra'yı kur, telefon bölümünü aç ve Bağla'ya bas: github.com/ramazandetseli/mac-island"), link_preview_options: { is_disabled: true } })
+      return answer({ text: say(guess(from), "This chat has no computer yet. Install Kavra, open its phone page and press Connect: github.com/ramazandetseli/mac-island", "Bu sohbete bağlı bilgisayar yok. Kavra'yı kur, telefon bölümünü aç ve Bağla'ya bas: github.com/ramazandetseli/mac-island"), link_preview_options: { is_disabled: true } })
     }
+    let current = await this.ctx.storage.get("current"), language = await this.speaks(guess(from))
+    const chosen = () => all.find(one => one.slot === current) ?? all[0]
 
-    if (query?.data?.startsWith("~pc:")) {
-      const chosen = all.find(one => one.slot === Number(query.data.slice(4)))
-      if (chosen) await this.ctx.storage.put("current", current = chosen.slot)
-      await telegram(this.env, "answerCallbackQuery", { callback_query_id: query.id })
-      return telegram(this.env, "editMessageText", { chat_id: chat, message_id: message.message_id, ...await this.choose(from, all, current) })
+    // What the bot does itself, without a computer.
+    const [own, value, more] = query?.data?.startsWith("~") ? query.data.slice(1).split(":") : []
+    if (own === "pc") {
+      const next = all.find(one => one.slot === Number(value))
+      if (next) await this.ctx.storage.put("current", current = next.slot)
+      await calm()
+      await rewrite(await this.choose(language, all, current))
+      const keys = next && await this.keys(current)
+      if (keys) await answer({ text: say(language, `I talk to ${next.name} now. What it cannot do is locked in the buttons below.`, `Artık ${next.name} ile konuşuyorum. Yapamadıkları aşağıdaki düğmelerde kilitli.`), reply_markup: keys })
+      return
     }
-    if (["/pc", "/mac", "/computer"].includes(message.text?.trim().toLowerCase()) && !query) return answer(await this.choose(from, all, current))
+    if (own === "why") {
+      const target = all.find(one => one.slot === Number(value)), feature = find(more), about = target && await this.room(target).about()
+      return calm(feature && about ? open(feature, about) ? say(language, "It is open now.", "Şimdi açık.") : why(feature, about, target.name, language) : "", { show_alert: true })
+    }
+    if (own === "lang") {
+      if (Object.hasOwn(languages, value)) await this.ctx.storage.put("language", language = value)
+      await calm()
+      await rewrite(this.tongues(language))
+      await telegram(this.env, "setMyCommands", { commands: commands(language), scope: { type: "chat", chat_id: chat } })
+      await Promise.all(all.map(one => this.room(one).pass({ language })))
+      const keys = await this.keys(0, true)
+      return answer({ text: say(language, "I speak English with you from now on. Every computer you connect here follows.", "Artık seninle Türkçe konuşuyorum. Buraya bağladığın bütün bilgisayarlar da öyle."), ...keys && { reply_markup: keys } })
+    }
+    const word = !query && message.text?.trim().toLowerCase()
+    if (["/pc", "/mac", "/computer", "/bilgisayar"].includes(word)) return answer(await this.choose(language, all, current))
+    if (["/language", "/dil"].includes(word)) return answer(this.tongues(language))
+    if (["/features", "/ozellikler", "/özellikler"].includes(word)) return answer(await this.overview(language, chosen()))
+    if (word === "/menu") {
+      const keys = await this.keys(0, true)
+      if (keys) return answer({ text: say(language, `Here are the buttons for ${chosen().name}.`, `${chosen().name} için düğmeler aşağıda.`), reply_markup: keys })
+    }
 
     // A button or a reply belongs to the computer whose message it is on, whichever one is chosen now.
     const mark = data => Number(/^([1-8])~/.exec(data ?? "")?.[1])
@@ -169,11 +249,16 @@ export class Person extends DurableObject {
       slot = buttons.map(button => mark(button.callback_data)).find(Boolean) || current
     }
     const target = all.find(one => one.slot === slot)
-    if (!target) return query && telegram(this.env, "answerCallbackQuery", { callback_query_id: query.id, text: say(from, "That computer is no longer connected.", "O bilgisayar artık bağlı değil.") })
-    if (await this.room(target).pass({ update })) return
-    const text = say(from, `${target.name} is off, asleep or without Kavra, so nothing happened.`, `${target.name} kapalı, uykuda ya da Kavra açık değil. Bir şey yapmadım.`)
-    if (query) return telegram(this.env, "answerCallbackQuery", { callback_query_id: query.id, text, show_alert: true })
-    return answer(all.length > 1 ? { text, reply_markup: { inline_keyboard: [[{ text: say(from, "Choose another computer", "Başka bilgisayar seç"), callback_data: `~pc:${current}` }]] } } : { text })
+    if (!target) return query && calm(say(language, "That computer is no longer connected.", "O bilgisayar artık bağlı değil."))
+    const room = this.room(target), about = await room.about(), wanted = about && !query && !message.reply_to_message ? pressed(message.text) : null
+    if (wanted && !open(wanted, about) && await room.here()) {
+      const keys = await this.keys(slot)
+      return answer({ text: "🔒 " + why(wanted, about, target.name, language), ...keys && { reply_markup: keys } })
+    }
+    if (await room.pass(about ? { update, language, ...wanted && !message.text.startsWith("/") && { feature: wanted.id } } : { update })) return
+    const text = say(language, `${target.name} is off, asleep or without Kavra, so nothing happened.`, `${target.name} kapalı, uykuda ya da Kavra açık değil. Bir şey yapmadım.`)
+    if (query) return calm(text, { show_alert: true })
+    return answer(all.length > 1 ? { text, reply_markup: { inline_keyboard: [[{ text: say(language, "Choose another computer", "Başka bilgisayar seç"), callback_data: `~pc:${current}` }]] } } : { text })
   }
 }
 
@@ -198,6 +283,10 @@ async function call(env, owner, method, request) {
   const body = Object.fromEntries(fields.filter(name => raw[name] !== undefined).map(name => [name, raw[name]]))
   if (method !== "answerCallbackQuery") body.chat_id = owner.chat
   if (body.reply_markup) body.reply_markup = marked(body.reply_markup, owner.slot)
+  else if (method === "sendMessage") {
+    const keys = await env.PERSON.get(env.PERSON.idFromName(String(owner.chat))).keys(owner.slot)
+    if (keys) body.reply_markup = keys
+  }
   if (body.text !== undefined && method !== "answerCallbackQuery" && owner.many) body.text = `${owner.name}\n${body.text}`.slice(0, 4096)
   return telegram(env, method, body)
 }
@@ -242,9 +331,9 @@ async function hook(request, env) {
   try {
     if (start && !update.callback_query) {
       const person = clean([from.first_name, from.last_name].filter(Boolean).join(" "), 60)
-      const done = await env.COMPUTER.get(env.COMPUTER.idFromName(start[1])).accept(start[2], from.id, person, start[1])
-      const text = done?.name ? null : done?.full ? say(from, "Eight computers are connected already. Disconnect one first.", "Zaten sekiz bilgisayar bağlı. Önce birini çıkar.")
-        : say(from, "This link is over. On the computer, press Connect again.", "Bu bağlantının süresi geçmiş. Bilgisayarda yeniden Bağla'ya bas.")
+      const done = await env.COMPUTER.get(env.COMPUTER.idFromName(start[1])).accept(start[2], from.id, person, start[1], guess(from))
+      const text = done?.name ? null : done?.full ? say(guess(from), "Eight computers are connected already. Disconnect one first.", "Zaten sekiz bilgisayar bağlı. Önce birini çıkar.")
+        : say(guess(from), "This link is over. On the computer, press Connect again.", "Bu bağlantının süresi geçmiş. Bilgisayarda yeniden Bağla'ya bas.")
       if (text) await telegram(env, "sendMessage", { chat_id: from.id, text })
     } else await env.PERSON.get(env.PERSON.idFromName(String(from.id))).take(update)
   } catch (trouble) { console.error("hook:", trouble?.name) }
@@ -260,6 +349,14 @@ const profile = {
     "Kavra, MacBook'unun çentiğinde ve Windows çubuğunda yaşar. Burada Claude ya da başka bir yapay zeka aracı işini bitirince ve limitin azalınca haber verir, haftalık karneni gösterir.\n\nSadece kendi bilgisayarına ulaşırsın.\n\nBağlamak için: bilgisayarda Kavra'yı aç, telefon bölümüne gir, Bağla'ya bas, kodu okut.\n\nKavra yok mu? github.com/ramazandetseli/mac-island",
   ],
 }
+
+const commands = language => [
+  ["menu", "Show the buttons", "Düğmeleri göster"],
+  ["job", "Give Claude a job", "Claude'a iş ver"],
+  ["features", "What this computer can do", "Bu bilgisayar neler yapabiliyor"],
+  ["pc", "Choose the computer", "Bilgisayar seç"],
+  ["language", "Change the language", "Dili değiştir"],
+].map(([command, english, turkish]) => ({ command, description: say(language, english, turkish) }))
 
 /// Fills in the bot's picture, name and words. Only when they differ, because Telegram allows few changes a day.
 async function introduce(env) {
@@ -290,8 +387,11 @@ async function front(url, env) {
   if (now?.url !== place) {
     const set = await result(await telegram(env, "setWebhook", { url: place, secret_token: await hookWord(env), allowed_updates: ["message", "callback_query"], drop_pending_updates: true }))
     if (!set) return new Response("Telegram did not take this address.\nTelegram bu adresi kabul etmedi.", { status: 500 })
-    await telegram(env, "setMyCommands", { commands: [{ command: "pc", description: "Choose the computer" }] })
-    await telegram(env, "setMyCommands", { commands: [{ command: "pc", description: "Bilgisayar seç" }], language_code: "tr" })
+  }
+  const known = await result(await telegram(env, "getMyCommands"))
+  if (known && known.map(one => one.command + one.description).join() !== commands("en").map(one => one.command + one.description).join()) {
+    await telegram(env, "setMyCommands", { commands: commands("tr"), language_code: "tr" })
+    await telegram(env, "setMyCommands", { commands: commands("en") })
   }
   const missed = await introduce(env)
   return new Response(`Kavra's bot is ready: @${me.username}\nKavra'nın botu hazır: @${me.username}\n${missed.length ? `Telegram did not take yet: ${missed.join(", ")}\n` : "The picture and the words are in place.\nResmi ve açıklaması yerinde.\n"}`)
@@ -315,6 +415,7 @@ export default {
       const about = await request.json().catch(() => ({})), code = await computer.invite(clean(about.name, 40) || "Kavra")
       return json({ ok: true, result: { link: `https://t.me/${me.username}?start=${room}${code}`, bot: me.username, id: me.id } })
     }
+    if (request.method === "POST" && door === "state") return await computer.report(await request.json().catch(() => null)) ? json({ ok: true, result: true }) : no(400, "not a state")
     if (request.method === "POST" && door === "forget") { await computer.forget(room); return json({ ok: true, result: true }) }
     if (!["call", "photo", "document", "file"].includes(door)) return no(404, "nothing here")
 

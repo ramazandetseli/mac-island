@@ -220,6 +220,7 @@ enum Under {
     Start,
     App(String),
     Island,
+    Tray,
     Clock,
     Desk,
     Launch(Option<usize>),
@@ -255,6 +256,7 @@ pub struct Bar {
     pill: Vec<(String, String, Colour)>,
     time: (String, String),
     widths: (f32, f32),
+    tray: crate::tray::Tray,
     icon: f32,
     row: Row,
     left: f32,
@@ -391,6 +393,7 @@ impl Bar {
             pill: vec![],
             time: Default::default(),
             widths: (54.0, 0.0),
+            tray: Default::default(),
             icon: 34.0,
             row: Row::default(),
             left: 0.0,
@@ -495,6 +498,7 @@ impl Bar {
         }
         let clock = self.paint.measure(&self.time.0.clone(), font(13.0, 600), 400.0).0.max(self.paint.measure(&self.time.1.clone(), font(11.0, 400), 400.0).0) + 6.0;
         self.widths = (width.ceil().max(54.0), clock.ceil());
+        let tray = self.tray_width();
         self.icon = self.settings.icon as f32;
         loop {
             let whole = self.stage.small.is_none();
@@ -503,6 +507,7 @@ impl Bar {
                 gap: self.settings.gap as f32,
                 start: whole && self.settings.start,
                 island: (!whole || self.settings.island).then_some(self.widths.0),
+                tray: tray.filter(|_| whole && self.settings.tray),
                 clock: (whole && self.settings.clock).then_some(self.widths.1),
                 desk: whole && self.settings.desk,
             };
@@ -522,6 +527,13 @@ impl Bar {
             None => ((self.wide() - self.row.width) / 2.0).round(),
         };
         self.dirty = true;
+    }
+
+    /// Signal, speaker and battery stand side by side. What this computer does not have takes no room.
+    fn tray_width(&mut self) -> Option<f32> {
+        let share = self.tray.battery.map(|(left, _)| self.paint.measure(&words::percent(left), font(11.0, 600), 100.0).0);
+        let wide = 18.0 + self.tray.sound.map_or(0.0, |_| 24.0) + share.map_or(0.0, |text| 9.0 + 23.0 + 5.0 + text);
+        (self.tray != Default::default()).then_some(wide.ceil())
     }
 
     fn mark_width(&mut self, tool: &str) -> f32 {
@@ -592,6 +604,7 @@ impl Bar {
                 Kind::Start => Under::Start,
                 Kind::App(at) => self.apps.get(at).map_or(Under::Bar, |app| Under::App(app.key.clone())),
                 Kind::Island => Under::Island,
+                Kind::Tray => Under::Tray,
                 Kind::Clock => Under::Clock,
                 Kind::Desk => Under::Desk,
                 Kind::Line => Under::Bar,
@@ -649,12 +662,12 @@ impl Bar {
                 self.dirty = true;
             }
             Event::Tick(SNOW) => {
-                if self.winter() && self.shown && self.snowing.elapsed() < SNOWS {
+                if self.winter() && self.shown && !crate::tray::saving() && self.snowing.elapsed() < SNOWS {
                     self.dirty = true;
                     self.timer(SNOW, 66);
                 } else {
                     self.timer(SNOW, 60_000);
-                    if self.winter() && self.snowing.elapsed() > RESTS {
+                    if self.winter() && !crate::tray::saving() && self.snowing.elapsed() > RESTS {
                         self.snow();
                     }
                 }
@@ -668,6 +681,7 @@ impl Bar {
             Event::News => self.refresh(),
             Event::Settings => {
                 let next = Settings::load();
+                words::choose(&next.language);
                 let old = std::mem::replace(&mut *lock(&KAVRA.settings), next.clone());
                 if next.autostart != old.autostart {
                     shell::autostart(next.autostart);
@@ -679,6 +693,12 @@ impl Bar {
                     taskbar::restore();
                 }
                 watch::stir();
+                watch::rouse();
+                if next.language != old.language {
+                    self.menu = None;
+                    self.tick_clock();
+                }
+                phone::state();
                 self.refresh();
             }
             Event::Theme => {
@@ -709,6 +729,7 @@ impl Bar {
         self.icons = lock(&KAVRA.icons).clone();
         self.marks = lock(&KAVRA.marks).clone();
         self.song = lock(&KAVRA.song).clone();
+        self.tray = *lock(&KAVRA.tray);
         if let Some(said) = lock(&KAVRA.said).take() {
             self.said = Some(said);
             self.timer(NOTE, 5000);
@@ -900,7 +921,7 @@ impl Bar {
             self.pointed = pointed;
             self.dirty = true;
         }
-        let on = matches!(under, Under::Bar | Under::Start | Under::App(_) | Under::Island | Under::Clock | Under::Desk);
+        let on = matches!(under, Under::Bar | Under::Start | Under::App(_) | Under::Island | Under::Tray | Under::Clock | Under::Desk);
         if !on || self.panel_open || self.menu.is_some() || self.launch.is_some() {
             if self.grow.goal > 0.0 || self.named.is_some() {
                 self.grow.goal = 0.0;
@@ -1019,6 +1040,7 @@ impl Bar {
                     self.pick(act);
                 }
             }
+            Under::Tray => self.act(Act::Press("quick")),
             Under::Clock => self.act(Act::Press("news")),
             Under::Island => {
                 self.menu = None;
@@ -1083,6 +1105,7 @@ impl Bar {
                 return self.show_menu(Kind::App(at), all);
             }
             Under::Start => Kind::Start,
+            Under::Tray => Kind::Tray,
             Under::Clock => Kind::Clock,
             Under::Island => Kind::Island,
             Under::Bar => self.row.items.last().map_or(Kind::Line, |item| item.kind),
@@ -1228,7 +1251,8 @@ impl Bar {
             return;
         }
         let since = self.snowing.elapsed().as_secs_f32();
-        let share = (since / 1.5).min((SNOWS.as_secs_f32() - since) / 3.0).clamp(0.0, 1.0);
+        let still = crate::tray::saving();
+        let share = if still { 0.0 } else { (since / 1.5).min((SNOWS.as_secs_f32() - since) / 3.0).clamp(0.0, 1.0) };
         if share > 0.0 {
             self.paint.clip(area);
             let count = (area.w * area.h / 900.0).clamp(12.0, 90.0) as u32;
@@ -1554,6 +1578,7 @@ impl Bar {
             self.draw_island(raised);
         }
         if self.settings.clock && self.stage.small.is_none() {
+            self.draw_tray();
             self.draw_clock();
         }
         self.draw_held();
@@ -1654,6 +1679,49 @@ impl Bar {
         let Some(app) = self.apps.iter().find(|app| app.key == held.key).cloned() else { return };
         let y = y.min(self.floor() - self.edge() - 11.0 - self.icon / 2.0);
         self.draw_icon(&app, Area::new(x, y, 0.0, 0.0).grown(self.icon / 2.0), solid);
+    }
+
+    fn draw_tray(&mut self) {
+        let Some((from, _)) = self.place(Kind::Tray) else { return };
+        let look = self.look();
+        let middle = (self.floor() - self.edge() - self.tall() / 2.0).round();
+        let mut x = from;
+        let bars = self.tray.net.unwrap_or(0);
+        for at in 0..4u8 {
+            let tall = 4.0 + 3.0 * f32::from(at);
+            self.paint.fill(Area::new(x + 4.5 * f32::from(at), middle + 6.5 - tall, 3.0, tall), 1.0, if at < bars { look.ink } else { look.faint.solid(0.35) });
+        }
+        if self.tray.net.is_none() {
+            for (one, two) in [((x, middle - 6.0), (x + 6.0, middle)), ((x + 6.0, middle - 6.0), (x, middle))] {
+                self.paint.line(one, two, 1.6, EMBER);
+            }
+        }
+        x += 18.0;
+        if let Some(sound) = self.tray.sound {
+            x += 9.0;
+            let cone = [Step::Line(x + 3.0, middle - 2.5), Step::Line(x + 7.0, middle - 6.0), Step::Line(x + 7.0, middle + 6.0), Step::Line(x + 3.0, middle + 2.5), Step::Line(x, middle + 2.5)];
+            self.paint.shape((x, middle - 2.5), &cone, look.ink);
+            if sound == 0 {
+                self.paint.line((x + 9.5, middle - 2.5), (x + 14.5, middle + 2.5), 1.5, look.ink);
+                self.paint.line((x + 14.5, middle - 2.5), (x + 9.5, middle + 2.5), 1.5, look.ink);
+            } else {
+                for (at, from) in [(0.0, 0), (1.0, 50)] {
+                    let tall = 4.0 + 5.0 * at;
+                    self.paint.fill(Area::new(x + 9.5 + 3.5 * at, middle - tall / 2.0, 1.6, tall), 0.8, if sound > from { look.ink } else { look.faint.solid(0.35) });
+                }
+            }
+            x += 15.0;
+        }
+        if let Some((left, plugged)) = self.tray.battery {
+            x += 9.0;
+            let case = Area::new(x + 0.5, middle - 5.5, 20.0, 11.0);
+            self.paint.frame(case, 3.5, 1.2, look.faint.solid(0.9));
+            self.paint.fill(Area::new(x + 21.5, middle - 2.0, 1.6, 4.0), 0.8, look.faint.solid(0.9));
+            let colour = if plugged { ICE } else if left <= 10 { EMBER } else if left <= 25 { AMBER } else { look.ink };
+            self.paint.fill(Area::new(case.x + 2.2, case.y + 2.2, (case.w - 4.4) * f32::from(left) / 100.0, case.h - 4.4), 1.5, colour);
+            let place = Area::new(x + 23.0 + 5.0, middle - 8.0, 44.0, 16.0);
+            self.paint.text(&words::percent(left), place, font(11.0, 600), look.ink);
+        }
     }
 
     fn draw_clock(&mut self) {
@@ -1816,10 +1884,17 @@ impl Bar {
             };
             Some(serde_json::json!({ "key": name, "wide": wide, "at": point(Area::new(x, self.floor() - self.edge() - 11.0 - self.icon, wide, self.icon)) }))
         });
+        let mut areas = vec![self.zone()];
+        areas.extend(self.panel_open.then(|| self.panel_area().0));
+        areas.extend(self.menu.as_ref().map(|menu| menu.area));
+        areas.extend(self.launch.is_some().then(|| self.launch_area()));
+        // How far something reaches over an edge of the screen.
+        let over = areas.iter().map(|area| (-area.x).max(-area.y).max(area.x + area.w - self.wide())).fold(0.0, f32::max);
         let state = serde_json::json!({
+            "date": self.time.1, "over": over, "saving": crate::tray::saving(), "tray": [self.tray.net.map(i32::from), self.tray.sound.map(i32::from), self.tray.battery.map(|(left, _)| i32::from(left))],
             "items": items.collect::<Vec<_>>(), "icon": self.icon, "grow": self.grow.value, "down": self.down.value, "rise": self.rise.value, "shown": self.shown, "full": KAVRA.full.load(Relaxed),
             "name": self.named.is_some(), "menu": self.menu.as_ref().map(|menu| spots(&menu.spots)), "panel": spots(&self.spots), "pill": self.pill.iter().map(|(tool, text, _)| format!("{tool} {text}")).collect::<Vec<_>>(),
-            "said": self.said, "ask": self.door.asks.first().map(|ask| &ask.detail), "sure": self.door.sure, "winter": self.winter(), "snows": self.snowing.elapsed() < SNOWS, "find": self.launch.as_ref().map(|launch| serde_json::json!({ "text": launch.text, "picked": launch.picked, "spots": spots(&launch.spots) })), "hole": self.hole.as_ref().map(|hole| serde_json::json!({ "working": hole.working, "made": hole.made, "trouble": hole.trouble })), "shelf": self.shelf, "quotes": self.quotes.iter().map(|quote| format!("{} {}", quote.name, quote.price)).collect::<Vec<_>>(), "page": self.door.page, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
+            "said": self.said, "ask": self.door.asks.first().map(|ask| &ask.detail), "sure": self.door.sure, "winter": self.winter(), "snows": self.snowing.elapsed() < SNOWS && !crate::tray::saving(), "find": self.launch.as_ref().map(|launch| serde_json::json!({ "text": launch.text, "picked": launch.picked, "spots": spots(&launch.spots) })), "hole": self.hole.as_ref().map(|hole| serde_json::json!({ "working": hole.working, "made": hole.made, "trouble": hole.trouble })), "shelf": self.shelf, "quotes": self.quotes.iter().map(|quote| format!("{} {}", quote.name, quote.price)).collect::<Vec<_>>(), "page": self.door.page, "offer": self.offer.as_ref().map(|offer| serde_json::json!({ "version": offer.release.version, "share": offer.share, "trouble": offer.trouble })), "look": self.settings.look, "small": self.stage.small.is_some(), "welcome": self.settings.welcome, "limits": self.settings.limits, "tour": self.settings.tour, "bottom": self.stage.floor, "days": self.facts.snapshot.days, "works": self.facts.snapshot.sessions.iter().map(|work| work.cwd.clone()).collect::<Vec<_>>(),
             "apps": self.apps.iter().map(|app| serde_json::json!({ "key": app.key, "name": app.name, "pinned": app.pinned, "windows": app.windows.len(), "icon": self.icons.get(&app.key).is_some_and(|icon| icon.is_some()) })).collect::<Vec<_>>(),
             "around": self.menu.as_ref().map(|menu| format!("{:?}", menu.kind)), "origin": self.origin,
         });

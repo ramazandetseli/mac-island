@@ -29,7 +29,7 @@ fn change(act: impl FnOnce(&mut Settings)) {
 
 #[tauri::command]
 fn begin() -> Value {
-    json!({ "settings": Settings::load(), "version": update::VERSION, "tab": std::env::args().nth(2), "phone": phone::relay().is_some(), "claude": crate::door::has_claude() })
+    json!({ "settings": Settings::load(), "version": update::VERSION, "tab": std::env::args().nth(2), "phone": phone::relay().is_some(), "claude": crate::door::has_claude(), "turkish": crate::words::turkish() })
 }
 
 #[tauri::command]
@@ -38,6 +38,15 @@ fn save(change: Value) {
         Some(next) => self::change(|settings| *settings = next),
         None => note("settings: a field did not fit"),
     }
+}
+
+/// Changes the language and says which one it is now. The page loads itself again with it.
+#[tauri::command]
+fn tongue(window: tauri::WebviewWindow, language: String) -> bool {
+    crate::words::choose(&language);
+    change(|settings| settings.language = language);
+    let _ = window.set_title(l("Kavra settings", "Kavra ayarları"));
+    crate::words::turkish()
 }
 
 #[derive(Serialize)]
@@ -159,12 +168,14 @@ pub fn run() {
     let port = std::env::var("KAVRA_CHECK_PORT").ok().and_then(|port| port.parse::<u16>().ok()).map(|port| format!(" --remote-debugging-port={port}")).unwrap_or_default();
     let build = tauri::Builder::default()
         .manage(Known::default())
-        .invoke_handler(tauri::generate_handler![begin, save, all_apps, icon, pin, site, look, door, assets, save_assets, phone_now, phone_connect, phone_allow, phone_forget, telegram, quit])
+        .invoke_handler(tauri::generate_handler![begin, save, tongue, all_apps, icon, pin, site, look, door, assets, save_assets, phone_now, phone_connect, phone_allow, phone_forget, telegram, quit])
         .setup(move |app| {
-            let window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+            // A small laptop with big letters has less room than the window would like.
+            let room = app.primary_monitor()?.map_or(620.0, |screen| screen.size().height as f64 / screen.scale_factor() - 90.0);
+            let window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App(format!("settings.html?lang={}", l("en", "tr")).into()))
                 .title(title)
                 .additional_browser_args(&format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection{port}"))
-                .inner_size(780.0, 620.0)
+                .inner_size(780.0, room.clamp(440.0, 620.0))
                 .min_inner_size(640.0, 440.0)
                 .center()
                 .theme(Some(tauri::Theme::Dark))

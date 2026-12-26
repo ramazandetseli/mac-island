@@ -29,7 +29,7 @@ function pick(title, name, options, note) {
 // What only the Kavra bar has.
 const bar = () => [
     pick(L("Hide the bar", "Barı gizle"), "hide", { never: L("Never", "Hiç"), covered: L("Under windows", "Pencere altında"), always: L("Always", "Her zaman") }, L("A hidden bar comes back when the mouse touches the bottom of the screen. If it never hides, windows leave room for it.", "Gizli bar, fareyi ekranın en altına değdirince gelir. Hiç gizlenmezse pencereler ona yer bırakır.")),
-    flip(L("Start button", "Başlat düğmesi"), "start"), flip(L("Clock", "Saat"), "clock"), flip(L("Line that shows the desktop", "Masaüstünü gösteren çizgi"), "desk", L("At the right end of the bar. A second click brings the windows back.", "Barın en sağında. İkinci tıklama pencereleri geri getirir.")), flip(L("Names above the icons", "İkonların üstünde ad"), "names"),
+    flip(L("Start button", "Başlat düğmesi"), "start"), flip(L("Clock", "Saat"), "clock"), flip(L("Network, sound and battery", "İnternet, ses ve pil"), "tray", L("A click opens the quick settings of Windows. The battery is only there on a laptop.", "Tıklayınca Windows'un hızlı ayarları açılır. Pil sadece laptopta görünür.")), flip(L("Line that shows the desktop", "Masaüstünü gösteren çizgi"), "desk", L("At the right end of the bar. A second click brings the windows back.", "Barın en sağında. İkinci tıklama pencereleri geri getirir.")), flip(L("Names above the icons", "İkonların üstünde ad"), "names"),
 ]
 
 function door() {
@@ -49,10 +49,15 @@ function prices() {
   if (assets) show(); else invoke("assets").then(all => { assets = all; show() })
   return make("details", { class: "row" }, make("summary", {}, L("Change the list", "Listeyi değiştir")), box)
 }
+// The page is made anew in the other language, and stays where it was.
+const tongue = () => row(L("Language", "Dil"), make("div", { class: "pick" }, ...Object.entries({ auto: L("As in Windows", "Windows gibi"), en: "English", tr: "Türkçe" }).map(([value, text]) => make("button", { "aria-pressed": settings.language === value, onclick: async () => {
+  const other = await invoke("tongue", { language: value }); location.search = `?lang=${other ? "tr" : "en"}&tab=${tab}`
+} }, text))), L("Only for this computer. In Telegram, /language changes the bot's.", "Sadece bu bilgisayar için. Telegram'da botun dilini /dil ile değiştirirsin."))
 const link = (title, text, act, note) => row(title, make("button", { class: "soft", onclick: act }, text), note)
 
 const pages = {
   features: () => [make("h1", {}, tabs.features), make("p", {}, L("Turn on what you want and off what you do not. The same switches are on the island: right-click it.", "İstediğini aç, istemediğini kapat. Aynı düğmeler adada da var: üstüne sağ tıkla.")),
+    tongue(),
     claude && door(),
     flip(L("Show what is left of my limits", "Kalan limitlerimi göster"), "limits", L("Claude's comes from Claude Code's own usage command, Codex's from its logs. Nothing leaves your computer except that command's own request to Anthropic.", "Claude'unki Claude Code'un kendi kullanım komutundan, Codex'inki kendi kayıtlarından gelir. O komutun Anthropic'e sorusu dışında bilgisayarından bir şey çıkmaz.")),
     flip(L("Tell me when a job is done", "İş bitince haber ver"), "done", L("The island says which project is done.", "Hangi projenin bittiği adada yazar.")),
@@ -146,4 +151,4 @@ async function look() {
 }
 setInterval(() => { if (tab === "phone" && document.visibilityState === "visible") look() }, 1500)
 listen("settings", event => { const other = JSON.stringify(event.payload) !== JSON.stringify(settings); if (other && !document.activeElement?.matches("input[type=range], input[type=color]")) { settings = event.payload; render() } })
-invoke("begin").then(first => { settings = first.settings; version = first.version; claude = first.claude; if (!first.phone) delete tabs.phone; if (tabs[first.tab]) tab = first.tab; look(); render() })
+invoke("begin").then(first => { settings = first.settings; version = first.version; claude = first.claude; if (!first.phone) delete tabs.phone; { const wanted = asked.get("tab") ?? first.tab; if (tabs[wanted]) tab = wanted } look(); render() })

@@ -17,6 +17,7 @@ mod panel;
 mod phone;
 mod shell;
 mod taskbar;
+mod tray;
 mod update;
 mod watch;
 mod wire;
@@ -90,6 +91,9 @@ pub struct Kavra {
     /// The icons of the AI tools, by tool.
     pub marks: Mutex<HashMap<String, Arc<Pixels>>>,
     pub claude: Mutex<Option<Left>>,
+    pub tray: Mutex<tray::Tray>,
+    /// This laptop runs on its battery.
+    pub saving: AtomicBool,
     pub song: Mutex<Option<media::Song>>,
     pub said: Mutex<Option<String>>,
     /// A job that is done, for the island.
@@ -144,11 +148,13 @@ pub fn change(act: impl FnOnce(&mut Settings)) {
         settings.save();
     }
     watch::stir();
+    phone::state();
     news();
 }
 
 fn main() {
     let words: Vec<String> = std::env::args().collect();
+    words::choose(&Settings::load().language);
     // An older Claude Code does not know the arguments of a helper and starts it without them.
     if words.len() == 1 && std::env::var_os("CLAUDE_PROJECT_DIR").is_some() && !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
         return door::wait();

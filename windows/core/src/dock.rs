@@ -43,6 +43,8 @@ pub enum Kind {
     App(usize),
     Line,
     Island,
+    /// The network, the sound and the battery.
+    Tray,
     Clock,
     /// The line that shows the desktop.
     Desk,
@@ -73,6 +75,7 @@ pub struct Shape {
     pub gap: f32,
     pub start: bool,
     pub island: Option<f32>,
+    pub tray: Option<f32>,
     pub clock: Option<f32>,
     pub desk: bool,
 }
@@ -92,11 +95,14 @@ impl Row {
         for app in 0..apps {
             put(Kind::App(app), shape.icon);
         }
-        if shape.island.is_some() || shape.clock.is_some() {
+        if shape.island.is_some() || shape.tray.is_some() || shape.clock.is_some() {
             put(Kind::Line, 1.0);
         }
         if let Some(width) = shape.island {
             put(Kind::Island, width);
+        }
+        if let Some(width) = shape.tray {
+            put(Kind::Tray, width);
         }
         if let Some(width) = shape.clock {
             put(Kind::Clock, width);
@@ -144,7 +150,7 @@ mod tests {
     use super::*;
 
     fn row() -> Row {
-        Row::new(7, &Shape { icon: 34.0, gap: 8.0, start: true, island: Some(90.0), clock: Some(60.0), desk: false })
+        Row::new(7, &Shape { icon: 34.0, gap: 8.0, start: true, island: Some(90.0), tray: None, clock: Some(60.0), desk: false })
     }
 
     #[test]
@@ -152,7 +158,7 @@ mod tests {
         let row = row();
         assert_eq!(row.items.len(), 11);
         assert!((row.width - (8.0 + 8.0 * 42.0 + 9.0 + 98.0 + 60.0 + 8.0)).abs() < 0.01);
-        assert_eq!(Row::new(2, &Shape { icon: 30.0, gap: 4.0, start: false, island: None, clock: None, desk: false }).width, 8.0 + 34.0 + 30.0 + 8.0);
+        assert_eq!(Row::new(2, &Shape { icon: 30.0, gap: 4.0, start: false, island: None, tray: None, clock: None, desk: false }).width, 8.0 + 34.0 + 30.0 + 8.0);
     }
 
     #[test]

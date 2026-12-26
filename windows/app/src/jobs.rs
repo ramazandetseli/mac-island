@@ -246,6 +246,7 @@ fn start(saved: Saved, id: u32, goal: String) {
         job.files.clear();
     }
     std::thread::spawn(move || {
+        crate::words::to_phone();
         let job = lock(&DESK).jobs[&id].clone();
         let card = saved.write_id(&words(&job), Some(buttons(id, &job)));
         change(id, |job| job.card = card);
@@ -256,7 +257,10 @@ fn start(saved: Saved, id: u32, goal: String) {
             }
             Ok(copy) => {
                 change(id, |job| job.copy = Some(copy));
-                run(&saved, id, &goal)
+                awake(true);
+                let end = run(&saved, id, &goal);
+                awake(false);
+                end
             }
         };
         change(id, |job| {
@@ -274,6 +278,13 @@ fn start(saved: Saved, id: u32, goal: String) {
         }
         saved.write(&words(&job), Some(buttons(id, &job)));
     });
+}
+
+/// A laptop does not fall asleep in the middle of a job, unless its battery is nearly empty. A closed lid still sends it to sleep.
+fn awake(on: bool) {
+    use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
+    let enough = crate::shell::battery().is_none_or(|(left, plugged)| plugged || left > 20);
+    unsafe { SetThreadExecutionState(if on && enough { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS }) };
 }
 
 fn change(id: u32, act: impl FnOnce(&mut Job)) {
@@ -298,7 +309,10 @@ fn run(saved: &Saved, id: u32, goal: &str) -> Result<(), String> {
     let mut child = Command::new("cmd").raw_arg(line).current_dir(&job.path).env("KAVRA_JOB", "1").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).creation_flags(NO_WINDOW).spawn().map_err(wrong)?;
     change(id, |job| job.process = child.id());
     let watching = saved.clone();
-    std::thread::spawn(move || ask_phone(&watching, id));
+    std::thread::spawn(move || {
+        crate::words::to_phone();
+        ask_phone(&watching, id);
+    });
     if let Some(mut input) = child.stdin.take() {
         let _ = input.write_all(goal.as_bytes());
     }
