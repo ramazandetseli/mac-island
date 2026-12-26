@@ -3,7 +3,7 @@ use crate::config::{folder, note};
 use crate::phone::Saved;
 use crate::words::l;
 use crate::{lock, KAVRA};
-use kavra_core::jobs::{clip, events, look, request, rules, verdict, Event};
+use kavra_core::jobs::{SHOWN, clip, events, look, request, rules, verdict, Event};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -414,11 +414,11 @@ fn ask_phone(saved: &Saved, id: u32) {
                 continue;
             }
             let (tool, detail) = (ask["tool"].as_str().unwrap_or(""), ask["detail"].as_str().unwrap_or(""));
-            let whole = detail.chars().count() < 3000;
+            let whole = kavra_core::jobs::whole(detail);
             let refuse = button(l("Refuse", "Reddet"), format!("no:{key}"));
             let row = if whole { json!([button(l("Allow", "İzin ver"), format!("yes:{key}")), refuse]) } else { json!([refuse]) };
             let more = if whole { String::new() } else { format!("\n\n{}", l("Too long to show in full, so it cannot be allowed from the phone.", "Tamamı buraya sığmıyor, bu yüzden telefondan izin verilemez.")) };
-            saved.write(&format!("{}\n\n{tool}\n{}{more}", l(format!("{} asks for permission", name(&path)), format!("{} izin istiyor", name(&path))), clip(detail, 2900)), Some(json!({ "inline_keyboard": [row] })));
+            saved.write(&format!("{}\n\n{tool}\n{}{more}", l(format!("{} asks for permission", name(&path)), format!("{} izin istiyor", name(&path))), clip(detail, SHOWN)), Some(json!({ "inline_keyboard": [row] })));
         }
         sleep(Duration::from_millis(700));
     }
@@ -431,9 +431,9 @@ fn decide(saved: &Saved, key: &str, yes: bool, message: i64) {
         return saved.rewrite(message, l("This request is over.", "Bu isteğin süresi geçmiş."), None);
     };
     let detail = raw["detail"].as_str().unwrap_or("");
-    let yes = yes && detail.chars().count() < 3000;
+    let yes = yes && kavra_core::jobs::whole(detail);
     let _ = std::fs::write(asks().join(format!("{key}.answer")), if yes { "yes" } else { "no" });
-    saved.rewrite(message, &format!("{}\n\n{}\n{}", if yes { l("Allowed", "İzin verdin") } else { l("Refused", "Reddettin") }, raw["tool"].as_str().unwrap_or(""), clip(detail, 2900)), None);
+    saved.rewrite(message, &format!("{}\n\n{}\n{}", if yes { l("Allowed", "İzin verdin") } else { l("Refused", "Reddettin") }, raw["tool"].as_str().unwrap_or(""), clip(detail, SHOWN)), None);
 }
 
 /// `kavra.exe --approve <folder>`: Claude Code waits here until the phone answers.

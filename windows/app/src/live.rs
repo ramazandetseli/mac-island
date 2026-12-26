@@ -50,7 +50,9 @@ pub fn watched() -> bool {
 }
 
 fn page(mark: &str) -> String {
-    let inside = PAGE.split_once("#\"\"\"\n").and_then(|(_, rest)| rest.split_once("\n\"\"\"#")).map_or("", |(page, _)| page);
+    // Git may have given the file the line ends of Windows.
+    let all = PAGE.replace("\r\n", "\n");
+    let inside = all.split_once("#\"\"\"\n").and_then(|(_, rest)| rest.split_once("\n\"\"\"#")).map_or("", |(page, _)| page);
     inside.replace("MARK", mark).replace("TONGUE", l("en", "tr")).replace("SYSTEM", "windows")
 }
 
