@@ -120,7 +120,11 @@ Kavra feels the taps with the motion sensor inside MacBooks with an M2 chip or n
 
 ## Phone
 
-Choose **Connect my phone…** in the menu bar. You make your own free Telegram bot, copy its key, and scan a code with your phone. There is no Kavra server: the Mac asks Telegram for new messages. Nothing on your Mac can be reached from outside, except while you use the live screen.
+Choose **Connect my phone…** in the menu bar. Press **Connect**, scan the code with your phone and press Start in Telegram. Everybody uses the same bot, and it answers only about your own computers. If you have more than one, write `/pc` to choose. At first the phone may only look: news when a job is done, limits, your week, music, the lock. **Allow everything** opens jobs, the screen and files.
+
+The messages pass through a [small server](../relay/README.md) that does not store them, but whoever runs it could in theory read them or send some in your name. If you do not want that, press **Use my own bot**: you make a free Telegram bot, copy its key, and the Mac asks Telegram directly, without that server. Such a bot may do everything from the start.
+
+Nothing on your Mac can be reached from outside, except while you use the live screen.
 
 - **Anything you write** is copied to the Mac's clipboard, ready to paste. A long message that Telegram splits arrives in parts, and only the last part stays.
 - **Start with `/job`** and what you want, or press **Give it to Claude as a job** under a message, then pick a project. Claude Code works there and can edit files in that folder. Anything else it needs permission for, such as running a script, comes to your phone with **Allow** and **Refuse**. No answer means no. A script you allow can still change or delete files inside the project, so read it first; that is what Undo is for.
@@ -183,7 +187,7 @@ Kavra has no server, account or analytics.
 - **Microphone.** On only while you hold right ⌥. Apple's speech recognition turns the whisper into text, on your Mac when it supports your language there and on Apple's servers otherwise. The same recognition reads voice messages you send to the bot and what you say in the live screen; that sound comes from your phone, not from the Mac's microphone, and Kavra does not keep it.
 - **Your screen.** During whisper control, the text and button names of the window in front, including open documents, messages or terminal output, go to the AI tool with every step. Do not use it on windows you would not want to share.
 - **Your documents.** Dropping a file sends nothing. Study questions and translation send its text to your AI tool, only when you pick them.
-- **Your phone.** Off until you connect it. The bot answers only the one Telegram account that scanned the code. What you write, the answers, permission requests and screenshots pass through Telegram, whose bot chats are not end-to-end encrypted. Whoever holds your unlocked phone can use your Mac, so lock both. The bot's key is kept in a file only your user can read. During the live screen, the picture and your touches pass through Cloudflare, which could technically see them.
+- **Your phone.** Off until you connect it. The bot answers only the one Telegram account that scanned the code. What you write, the answers, permission requests and screenshots pass through Telegram, whose bot chats are not end-to-end encrypted. With the shared bot they also pass through its [server](../relay/README.md). Whoever holds your unlocked phone can use your Mac, so lock both. The bot's key is kept in a file only your user can read. During the live screen, the picture and your touches pass through Cloudflare, which could technically see them.
 - **Accessibility.** Needed to notice the ⌥ key, read the window and type for you. No keystrokes are stored.
 
 ## Tokens

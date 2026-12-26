@@ -75,7 +75,7 @@ The Mac app does more: start a coding job from your phone and watch the screen l
 
 ## Your data
 
-Kavra has no server and no account, and it sends nothing about you anywhere. Token counts come from the logs the tools keep on your own computer. What is left of the Claude limit comes from Claude Code's own `/usage` command, which asks Anthropic and does not use a model. The picture of your week holds numbers and tool names, no projects and no prompts. Features that do use the internet, such as phone control on the Mac, are off until you turn them on. The one exception: Kavra asks GitHub twice a day whether there is a new version, and you can turn that off too. The [Mac guide](mac/README.md#privacy) lists them all.
+Kavra has no account, and by itself it sends nothing about you anywhere. Token counts come from the logs the tools keep on your own computer. What is left of the Claude limit comes from Claude Code's own `/usage` command, which asks Anthropic and does not use a model. The picture of your week holds numbers and tool names, no projects and no prompts. Features that do use the internet, such as phone control on the Mac, are off until you turn them on. If you connect your phone to the shared Telegram bot, the messages between the two pass through a [small server](relay/README.md) that does not store them; whoever runs it could in theory read them, so jobs, the screen and files stay closed until you open them on your computer. Without any of this, Kavra only asks GitHub twice a day whether there is a new version, and you can turn that off too. The [Mac guide](mac/README.md#privacy) lists them all.
 
 ## Build it yourself
 
